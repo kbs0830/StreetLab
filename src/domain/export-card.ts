@@ -230,14 +230,23 @@ interface CardOptions {
   theme: CardTheme;
   /** 進階參數被改過時，圖卡要註明數字不是預設條件算的 */
   customParams: boolean;
+  /** 右上角的一行附註，例如挑戰成績 */
+  note?: string | undefined;
 }
 
 function saveCard(
   canvas: HTMLCanvasElement,
   ctx: CanvasRenderingContext2D,
   footerY: number,
-  { filename, theme, customParams }: CardOptions,
+  { filename, theme, customParams, note }: CardOptions,
 ): void {
+  if (note) {
+    ctx.fillStyle = CARD_PALETTES[theme].accent;
+    ctx.font = `500 14px ${SANS}`;
+    ctx.textAlign = "right";
+    ctx.fillText(note, W - 56, 68, INNER_W - 340);
+    ctx.textAlign = "left";
+  }
   ctx.fillStyle = CARD_PALETTES[theme].muted;
   ctx.font = `400 12px ${MONO}`;
   const lines = [

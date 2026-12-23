@@ -3,6 +3,8 @@
 import { parseAsString, useQueryStates } from "nuqs";
 import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
 import { CUSTOM_BASELINE_ID, resolveBaseline } from "@/domain/baseline";
+import { STREET_CASES, type StreetCase } from "@/domain/cases";
+import { evaluateChallenge, findChallenge, type Challenge } from "@/domain/challenges";
 import {
   addSegment,
   mirrorLeftHalf,
@@ -25,6 +27,8 @@ import type { RuleId } from "@/domain/rules";
 import type { LaneDirection, SegmentKind, StreetDesign } from "@/domain/types";
 import { decodeStreetParams, encodeStreetParams } from "@/domain/url-codec";
 import { AFTER_SVG_ID, BEFORE_SVG_ID, BeforeAfterPanel } from "./BeforeAfterPanel";
+import { CaseLibrary } from "./CaseLibrary";
+import { ChallengePanel } from "./ChallengePanel";
 import { ClimateCard } from "./ClimateCard";
 import { DraftInput } from "./DraftInput";
 import { MetricsDashboard } from "./MetricsDashboard";
@@ -43,6 +47,7 @@ const queryParsers = {
   bw: parseAsString,
   bs: parseAsString,
   bn: parseAsString,
+  ch: parseAsString,
 };
 
 const HISTORY_LIMIT = 50;
@@ -100,6 +105,7 @@ export function StreetLabApp() {
   const [cardTheme, setCardTheme] = useState<CardTheme>("light");
   const [statusMsg, setStatusMsg] = useState("");
   const [showShade, setShowShade] = useState(false);
+  const challenge = findChallenge(params.ch);
   const theme = useSyncExternalStore<ThemeChoice>(subscribeTheme, readTheme, () => "auto");
   const systemDark = useSyncExternalStore(
     subscribeSystemDark,
@@ -173,17 +179,50 @@ export function StreetLabApp() {
     void setParams({ w: encoded.w, s: encoded.s, name: next.name });
   }
 
+  /** 整份換掉斷面（模板、案例、挑戰），一步就能復原 */
+  function loadDesign(next: StreetDesign, message: string) {
+    commitDesign(next);
+    setSelectedId(next.segments[0]?.id ?? null);
+    setStatusMsg(message);
+  }
+
   function applyPreset(presetId: string) {
     const preset = STREET_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
-    commitDesign(preset.design);
+    loadDesign(preset.design, `已載入模板：${preset.label}`);
     setLastPresetId(preset.id);
-    setSelectedId(preset.design.segments[0]?.id ?? null);
-    setStatusMsg(`已載入模板：${preset.label}`);
+  }
+
+  function handleLoadCase(streetCase: StreetCase, side: "before" | "after") {
+    const sideLabel = side === "before" ? "改善前" : "改善後";
+    loadDesign(streetCase[side], `已載入案例：${streetCase.title}（${sideLabel}）`);
+  }
+
+  function handleCompareCase(streetCase: StreetCase) {
+    loadDesign(streetCase.after, `已開啟案例前後對照：${streetCase.title}`);
+    const encoded = encodeStreetParams(streetCase.before);
+    void setParams({
+      cmp: CUSTOM_BASELINE_ID,
+      bw: encoded.w,
+      bs: encoded.s,
+      bn: streetCase.before.name,
+    });
+  }
+
+  function handleStartChallenge(next: Challenge) {
+    loadDesign(next.start, `已開始挑戰：${next.title}。可用復原回到原本的設計`);
+    void setParams({ ch: next.id });
   }
 
   function handleReset() {
     // 重新整理後只剩網址，先用名稱認模板，認不出來才用最後載入的
+    const fromCase = STREET_CASES.flatMap((c) => [c.before, c.after]).find(
+      (d) => d.name === design.name,
+    );
+    if (fromCase) {
+      loadDesign(fromCase, `已重設為案例：${fromCase.name}`);
+      return;
+    }
     const current = STREET_PRESETS.find((p) => p.design.name === design.name);
     applyPreset(current?.id ?? lastPresetId);
   }
@@ -271,6 +310,12 @@ export function StreetLabApp() {
     setStatusMsg("已下載向量 SVG 斷面圖");
   }
 
+  function challengeNote(): string | undefined {
+    if (!challenge) return undefined;
+    const { passed, results, complete } = evaluateChallenge(challenge, design);
+    return `挑戰「${challenge.title}」${complete ? "通過" : "進行中"} ${passed}／${results.length}（遊戲規則，非法規）`;
+  }
+
   async function handleDownloadPng() {
     const el = document.getElementById(MAIN_SVG_ID);
     if (!(el instanceof SVGSVGElement)) return;
@@ -278,6 +323,7 @@ export function StreetLabApp() {
       filename: `streetlab-${design.rowWidthM}m.png`,
       theme: cardTheme,
       customParams: hasCustomParams(modelParams),
+      note: challengeNote(),
     };
     try {
       const beforeEl = document.getElementById(BEFORE_SVG_ID);
@@ -469,6 +515,17 @@ export function StreetLabApp() {
           })}
         </div>
       </section>
+
+      <div className="space-y-3">
+        <CaseLibrary onLoad={handleLoadCase} onCompare={handleCompareCase} />
+        <ChallengePanel
+          design={design}
+          active={challenge}
+          onStart={handleStartChallenge}
+          onExit={() => void setParams({ ch: null })}
+          onCopyLink={() => void handleCopyLink()}
+        />
+      </div>
 
       {/* Main SVG Cross-Section */}
       <section
