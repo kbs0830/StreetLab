@@ -39,8 +39,8 @@ export const STREET_PRESETS: readonly StreetPreset[] = [
       rowWidthM: 20,
       segments: [
         { id: "s1", kind: "sidewalk", widthM: 2.5 },
-        { id: "s2", kind: "buffer", widthM: 0.75 },
-        { id: "s3", kind: "bike-lane-protected", widthM: 1.5 },
+        { id: "s2", kind: "bike-lane-protected", widthM: 1.5 },
+        { id: "s3", kind: "buffer", widthM: 0.75 },
         { id: "s4", kind: "curb-zone", widthM: 2.0 },
         { id: "s5", kind: "motor-lane", widthM: 3.0 },
         { id: "s6", kind: "refuge-island", widthM: 2.0 },

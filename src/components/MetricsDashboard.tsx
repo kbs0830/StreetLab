@@ -1,25 +1,38 @@
 "use client";
 
 import { computeModeEfficiency } from "@/domain/compare";
+import { DISCLAIMER } from "@/domain/disclaimer";
 import { ADULT_WALK_SPEED_MPS, SENIOR_WALK_SPEED_MPS } from "@/domain/metrics";
-import type { StreetDesign, StreetMetrics } from "@/domain/types";
+import type { ModelParams } from "@/domain/model-params";
+import type { RuleId } from "@/domain/rules";
+import type { DiagnosticSeverity, StreetDesign, StreetMetrics } from "@/domain/types";
+import { ModelParamsPanel } from "./ModelParamsPanel";
 
 interface MetricsDashboardProps {
   design: StreetDesign;
   metrics: StreetMetrics;
-  peakPedFlowPph: number;
-  onPeakPedFlowChange: (val: number) => void;
-  onOpenModelModal: () => void;
+  params: ModelParams;
+  onParamsChange: (params: ModelParams) => void;
+  onOpenModel: (ruleId?: RuleId) => void;
 }
+
+const SEVERITY_LABELS: Record<DiagnosticSeverity, string> = {
+  error: "錯誤",
+  warn: "風險警告",
+  info: "工程建議",
+  pass: "符合",
+};
 
 export function MetricsDashboard({
   design,
   metrics,
-  peakPedFlowPph,
-  onPeakPedFlowChange,
-  onOpenModelModal,
+  params,
+  onParamsChange,
+  onOpenModel,
 }: MetricsDashboardProps) {
+  const { peakPedFlowPph } = params;
   const modeRows = computeModeEfficiency(design.segments, metrics);
+  const clean = metrics.diagnostics.every((d) => d.severity === "pass");
 
   return (
     <section aria-label="運輸學指標與人本安全診斷" className="grid gap-6 lg:grid-cols-12">
@@ -29,9 +42,12 @@ export function MetricsDashboard({
           <div className="rounded-sm border border-(--border) bg-(--surface) p-4">
             <dt className="text-xs text-(--muted)">估算運人量（雙向合計）</dt>
             <dd className="mt-1 font-mono text-xl font-medium text-(--accent)">
-              {metrics.capacityPphpd.total.toLocaleString("en-US")}
+              {metrics.capacityPph.total.toLocaleString("en-US")}
             </dd>
             <dd className="mt-0.5 text-[11px] text-(--muted)">人／小時</dd>
+            <dd className="mt-0.5 text-[11px] text-(--muted)">
+              單向最大（PPHPD）{metrics.peakDirectionPphpd.toLocaleString("en-US")}
+            </dd>
           </div>
           <div className="rounded-sm border border-(--border) bg-(--surface) p-4">
             <dt className="text-xs text-(--muted)">實體人行道</dt>
@@ -52,7 +68,7 @@ export function MetricsDashboard({
             </dd>
           </div>
           <div className="rounded-sm border border-(--border) bg-(--surface) p-4">
-            <dt className="text-xs text-(--muted)">行人服務水準</dt>
+            <dt className="text-xs text-(--muted)">行人服務水準（較差側）</dt>
             <dd
               className={`mt-1 font-mono text-xl font-medium ${
                 metrics.pedestrianLos === "F" || metrics.pedestrianLos === "E"
@@ -62,9 +78,12 @@ export function MetricsDashboard({
             >
               LOS {metrics.pedestrianLos}
             </dd>
-            <dd className="mt-0.5 text-[11px] text-(--muted)">
-              尖峰 {peakPedFlowPph} 人／時
-            </dd>
+            {(["left", "right"] as const).map((side) => (
+              <dd key={side} className="mt-0.5 text-[11px] text-(--muted)">
+                {side === "left" ? "左側" : "右側"} {metrics.sides[side].los}（有效{" "}
+                {metrics.sides[side].effectiveWidthM}m）
+              </dd>
+            ))}
           </div>
         </dl>
 
@@ -79,7 +98,7 @@ export function MetricsDashboard({
             </div>
             <button
               type="button"
-              onClick={onOpenModelModal}
+              onClick={() => onOpenModel()}
               className="min-h-9 rounded-sm border border-(--field-border) bg-(--bg) px-3 text-xs text-(--text) hover:border-(--accent)"
             >
               檢視公式與法規出處
@@ -94,7 +113,7 @@ export function MetricsDashboard({
                   <span className="font-mono text-[11px] text-(--muted)">
                     路寬 {row.widthM}m（{row.widthSharePct}%）→{" "}
                     <strong className="text-(--text)">
-                      {row.capacityPphpd.toLocaleString("en-US")} 人／時（{row.capacitySharePct}%）
+                      {row.capacityPph.toLocaleString("en-US")} 人／時（{row.capacitySharePct}%）
                     </strong>
                   </span>
                 </div>
@@ -138,11 +157,15 @@ export function MetricsDashboard({
               max={2400}
               step={100}
               value={peakPedFlowPph}
-              onChange={(e) => onPeakPedFlowChange(Number(e.target.value))}
+              onChange={(e) =>
+                onParamsChange({ ...params, peakPedFlowPph: Number(e.target.value) })
+              }
               aria-label="尖峰雙向行人需求（人每小時）"
               className="mt-2 w-full accent-(--accent)"
             />
           </div>
+
+          <ModelParamsPanel params={params} onChange={onParamsChange} />
         </div>
       </div>
 
@@ -153,6 +176,7 @@ export function MetricsDashboard({
           <p className="text-xs text-(--muted)">
             依據台灣市區道路設計原則與過街暴露時間自動檢核
           </p>
+          <p className="mt-1 text-[11px] text-(--muted)">{DISCLAIMER}</p>
         </div>
 
         <div className="rounded-sm border border-(--border) bg-(--bg) p-3.5 text-xs space-y-1.5">
@@ -161,6 +185,10 @@ export function MetricsDashboard({
             <span className="font-mono font-medium">
               {metrics.maxContinuousCrossingM.toFixed(2)} m
             </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-(--muted)">連續行車淨寬（消防車通行）</span>
+            <span className="font-mono font-medium">{metrics.fireClearWidthM.toFixed(2)} m</span>
           </div>
           <div className="flex justify-between">
             <span className="text-(--muted)">中央庇護島（兩段式穿越）</span>
@@ -176,14 +204,15 @@ export function MetricsDashboard({
           </div>
         </div>
 
-        {metrics.diagnostics.length === 0 ? (
+        {clean && (
           <div className="rounded-sm border border-(--accent) bg-(--accent-lt) p-4 text-xs">
             <p className="font-medium text-(--accent)">未偵測到常見人本安全地雷</p>
             <p className="mt-1 text-(--text)">
               此斷面在路權配置、實體人行道淨寬與連續過街暴露距離上符合 MVP 基本檢核原則。
             </p>
           </div>
-        ) : (
+        )}
+        {metrics.diagnostics.length > 0 && (
           <ul className="space-y-2.5 text-xs">
             {metrics.diagnostics.map((d) => (
               <li
@@ -191,20 +220,30 @@ export function MetricsDashboard({
                 className={`rounded-sm border p-3.5 ${
                   d.severity === "error" || d.severity === "warn"
                     ? "border-(--warn) bg-(--warn-lt)"
-                    : "border-(--border) bg-(--bg)"
+                    : d.severity === "pass"
+                      ? "border-(--accent) bg-(--accent-lt)"
+                      : "border-(--border) bg-(--bg)"
                 }`}
               >
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-(--warn)">
-                    {d.severity === "error"
-                      ? "錯誤"
-                      : d.severity === "warn"
-                        ? "風險警告"
-                        : "工程建議"}
+                  <span
+                    className={`shrink-0 font-mono text-[10px] uppercase tracking-wider ${
+                      d.severity === "pass" ? "text-(--accent)" : "text-(--warn)"
+                    }`}
+                  >
+                    {SEVERITY_LABELS[d.severity]}
                   </span>
                   <span className="font-medium text-(--text)">{d.title}</span>
                 </div>
                 <p className="mt-1 leading-relaxed text-(--muted)">{d.detail}</p>
+                <button
+                  type="button"
+                  onClick={() => onOpenModel(d.id)}
+                  aria-label={`${d.title}：檢視規則出處`}
+                  className="mt-1 min-h-6 underline underline-offset-4 hover:text-(--accent)"
+                >
+                  規則出處
+                </button>
               </li>
             ))}
           </ul>

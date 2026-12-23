@@ -72,7 +72,7 @@ test.describe("剖面圖與分享", () => {
   test("點剖面圖上的元件，焦點移到該段的加寬按鈕", async ({ page }) => {
     await gotoApp(page, FOUR);
     const diagram = page.getByRole("region", { name: "斷面圖（可左右捲動）" });
-    await diagram.locator("svg g.cursor-pointer").nth(2).click();
+    await diagram.locator("svg .svg-segment").nth(2).click();
     const grow = page.getByRole("button", { name: /^加寬 汽機車車道/ });
     await expect(grow).toBeFocused();
     await expect(grow).toBeInViewport();

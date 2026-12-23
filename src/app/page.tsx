@@ -19,7 +19,7 @@ export async function generateMetadata({
 
   const metrics = evaluateStreet(og.design);
   const title = `${og.design.name}（${og.design.rowWidthM} m）· StreetLab`;
-  const description = `估算運人量（雙向合計）${metrics.capacityPphpd.total.toLocaleString("en-US")} 人／小時，高齡者過街 ${metrics.crossingTimeSeniorS} 秒，實體人行道 ${metrics.physicalSidewalkWidthM} m。`;
+  const description = `估算運人量（雙向合計）${metrics.capacityPph.total.toLocaleString("en-US")} 人／小時，高齡者過街 ${metrics.crossingTimeSeniorS} 秒，實體人行道 ${metrics.physicalSidewalkWidthM} m。`;
   const images = [{ url: `/og?${og.query}`, width: 1200, height: 630, alt: title }];
 
   return {
