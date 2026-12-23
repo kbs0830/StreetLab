@@ -51,7 +51,7 @@ export function decodeStreetParams(
     if (!token) return null;
     const [code, widthStr, directionCode, ...extra] = token.split(":");
     if (!code || !widthStr || extra.length > 0) return null;
-    const kind = CODE_TO_KIND[code];
+    const kind = CODE_TO_KIND.get(code);
     const widthM = Number(widthStr);
     if (!kind || !Number.isFinite(widthM)) return null;
     const direction = directionCode === undefined ? undefined : CODE_TO_DIRECTION.get(directionCode);

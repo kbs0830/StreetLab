@@ -263,6 +263,7 @@ export const SEGMENT_CATALOG = {
   },
 } as const satisfies Record<SegmentKind, SegmentSpec>;
 
-export const CODE_TO_KIND: Record<string, SegmentKind> = Object.fromEntries(
+/** 代碼來自網址，用 Map 才不會查到 constructor 這類物件內建屬性 */
+export const CODE_TO_KIND: ReadonlyMap<string, SegmentKind> = new Map(
   Object.values(SEGMENT_CATALOG).map((spec) => [spec.code, spec.kind]),
 );

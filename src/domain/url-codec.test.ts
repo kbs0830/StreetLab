@@ -34,6 +34,14 @@ describe("url-codec", () => {
     }
   });
 
+  it("treats built-in object property names as unknown codes", () => {
+    for (const code of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+      for (const s of [`${code}:3`, `${code}:3:u`, `ml:3:${code}`]) {
+        expect(decodeStreetParams("20", s), s).toBeNull();
+      }
+    }
+  });
+
   it("rejects malformed or out-of-range query params safely", () => {
     expect(decodeStreetParams("999", "sw:2.5")).toBeNull();
     expect(decodeStreetParams("20", "unknown:3")).toBeNull();
