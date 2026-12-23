@@ -97,7 +97,7 @@ export const STREET_PRESETS: readonly StreetPreset[] = [
     id: "jp-fukuoka-20m",
     label: "日本福岡 20m 都市街道（對照組）",
     region: "JP",
-    summary: "參考日本都市街道常見配置：雙側寬實體人行道＋植栽設施帶＋緊湊 3.0m 車道＋公車優先空間（參數為簡化教學對照）。",
+    summary: "參考日本都市街道常見配置：雙側寬實體人行道＋植栽設施帶＋緊湊 3.0m 車道＋公車優先空間（簡化對照；人行道 3.0 m 高於日本《道路構造令》第 11 條的一般下限 2.0 m，但不到行人多路段的 3.5 m）。",
     design: {
       name: "日本福岡 20m 都市街道",
       rowWidthM: 20,
@@ -117,7 +117,7 @@ export const STREET_PRESETS: readonly StreetPreset[] = [
     id: "nl-crow-20m",
     label: "荷蘭 20m 保護型街道（對照組）",
     region: "NL",
-    summary: "參考荷蘭 CROW 導向配置：雙側 2.0m 獨立保護型自行車道＋寬人行道＋植栽緩衝＋雙向單車道與庇護島（簡化對照）。",
+    summary: "荷蘭常見的保護型自行車道配置：雙側 2.0m 獨立保護型自行車道＋寬人行道＋植栽緩衝＋雙向單車道與庇護島（簡化對照，未依 CROW 手冊查證）。",
     design: {
       name: "荷蘭 20m 保護型街道",
       rowWidthM: 20,

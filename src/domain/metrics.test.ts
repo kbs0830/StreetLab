@@ -99,3 +99,64 @@ describe("crossing distance", () => {
     expect(crossing([{ id: "a", kind: "marked-sidewalk", widthM: 3 }])).toBe(0);
   });
 });
+
+const sidewalk1m = (vp: number) =>
+  evaluateStreet(
+    { name: "los", rowWidthM: 20, segments: [{ id: "a", kind: "sidewalk", widthM: 1 }] },
+    { peakPedFlowPph: vp * 60 },
+  ).pedestrianLos;
+
+const refuge = (motorWidths: number[], island = false) =>
+  evaluateStreet({
+    name: "refuge",
+    rowWidthM: 40,
+    segments: [
+      ...motorWidths.map((widthM, i) => ({ id: `m${i}`, kind: "motor-lane" as const, widthM })),
+      ...(island ? [{ id: "r", kind: "refuge-island" as const, widthM: 2 }] : []),
+    ],
+  }).diagnostics.find((d) => d.id === "missing-refuge-island")?.title;
+
+const narrow = (rowWidthM: number, widthM: number) =>
+  evaluateStreet({
+    name: "sw",
+    rowWidthM,
+    segments: [{ id: "a", kind: "sidewalk", widthM }],
+  }).diagnostics.some((d) => d.id === "narrow-sidewalk");
+
+describe("sourced thresholds (docs/MODEL.md)", () => {
+  it("uses the Taiwan capacity manual table 19.5 commercial thresholds", () => {
+    const limits = [22, 29, 48, 59, 72];
+    expect(limits.map(sidewalk1m)).toEqual(["A", "B", "C", "D", "E"]);
+    expect(limits.map((v) => sidewalk1m(v + 1))).toEqual(["B", "C", "D", "E", "F"]);
+  });
+
+  it("asks for a refuge island by crossing length: 15 m advised, 25 m required", () => {
+    expect(refuge([3.5, 3.5, 3.5, 3.5])).toBeUndefined(); // 14 m
+    expect(refuge([3, 3, 3, 3, 3])).toContain("15 m");
+    expect(refuge([4, 4, 4, 4, 4.5, 4.5])).toContain("25 m");
+    expect(refuge([3, 3, 3, 3, 3], true)).toBeUndefined();
+  });
+
+  it("allows 1.2 m sidewalks only on streets up to 12 m wide", () => {
+    expect([narrow(12, 1.25), narrow(12, 1), narrow(15, 1.25), narrow(15, 1.5)]).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it("walks at 1.0 m/s (general) and 0.8 m/s (senior)", () => {
+    const m = evaluateStreet(STREET_PRESETS.find((p) => p.id === "khh-20m-before")!.design);
+    expect([m.crossingTimeAdultS, m.crossingTimeSeniorS]).toEqual([17, 21.25]);
+  });
+
+  it("rates one LRT track at the current Kaohsiung timetable: 6 trains x 250 people", () => {
+    const m = evaluateStreet({
+      name: "lrt",
+      rowWidthM: 20,
+      segments: [{ id: "a", kind: "lrt-lane", widthM: 3.5 }],
+    });
+    expect(m.capacityPphpd.total).toBe(1500);
+  });
+});

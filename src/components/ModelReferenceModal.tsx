@@ -55,13 +55,16 @@ export function ModelReferenceModal({ open, onClose }: ModelReferenceModalProps)
           <h3 className="font-medium text-(--text)">核心幾何與過街假設</h3>
           <ul className="list-disc space-y-1 pl-5 text-(--muted)">
             <li>
-              台灣市區標準車道寬 <code>3.25 m</code>（最小 <code>2.80 m</code>）：參考《市區道路及附屬工程設計規範》；<code>&gt;= 3.5 m</code> 標記為可評估車道瘦身（模型假設）。
+              車道最小寬：快速道路 <code>3.25 m</code>、主要／次要道路 <code>3.0 m</code>、服務道路 <code>2.8 m</code>（《市區道路及附屬工程設計標準》第 11 條）；<code>&gt;= 3.5 m</code> 標記為可評估車道瘦身（模型假設）。
             </li>
             <li>
-              行人穿越速率：一般成人採 <code>1.2 m/s</code>、高齡者／嬰兒車採 <code>0.8 m/s</code>（模型假設，待補核對最新台灣設置規則原文）。
+              行人穿越速率：一般採 <code>1.0 m/s</code>（《道路交通標誌標線號誌設置規則》第 231 條）；高齡者／嬰兒車採 <code>0.8 m/s</code>，該條文是用於學童眾多地點，套用到高齡者屬模型假設。
             </li>
             <li>
-              Pedestrian LOS（A–F）：依雙向尖峰需求換算每公尺淨寬流率，屬 MVP 簡化分級（待對照《2022 臺灣公路容量手冊》與 HCM 第 18 章精確門檻表）。
+              Pedestrian LOS（A–F）：門檻採《2022 年臺灣公路容量手冊》表 19.5 水平步道（商業區）。以整小時需求換算、未扣除障礙物占用寬度，結果會比手冊方法樂觀。
+            </li>
+            <li>
+              庇護島：行人穿越道 <code>15 m</code> 以上宜設、<code>25 m</code> 以上應設（《市區道路及附屬工程設計規範》15.2.5）。
             </li>
           </ul>
         </section>

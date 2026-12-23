@@ -1,6 +1,7 @@
 "use client";
 
 import { computeModeEfficiency } from "@/domain/compare";
+import { ADULT_WALK_SPEED_MPS, SENIOR_WALK_SPEED_MPS } from "@/domain/metrics";
 import type { StreetDesign, StreetMetrics } from "@/domain/types";
 
 interface MetricsDashboardProps {
@@ -47,7 +48,7 @@ export function MetricsDashboard({
               {metrics.crossingTimeSeniorS}s
             </dd>
             <dd className="mt-0.5 text-[11px] text-(--muted)">
-              成人 {metrics.crossingTimeAdultS}s（{metrics.maxContinuousCrossingM}m）
+              一般 {metrics.crossingTimeAdultS}s（{metrics.maxContinuousCrossingM}m）
             </dd>
           </div>
           <div className="rounded-sm border border-(--border) bg-(--surface) p-4">
@@ -168,7 +169,7 @@ export function MetricsDashboard({
             </span>
           </div>
           <div className="flex justify-between">
-            <span className="text-(--muted)">一般成人（1.2 m/s）／高齡（0.8 m/s）</span>
+            <span className="text-(--muted)">一般（{ADULT_WALK_SPEED_MPS.toFixed(1)} m/s）／高齡（{SENIOR_WALK_SPEED_MPS.toFixed(1)} m/s）</span>
             <span className="font-mono font-medium">
               {metrics.crossingTimeAdultS}s / {metrics.crossingTimeSeniorS}s
             </span>

@@ -176,7 +176,7 @@ function saveCard(
   ctx.fillStyle = "#6b6b6b";
   ctx.font = `400 12px ${MONO}`;
   ctx.fillText(
-    "估算模型與法規假設詳見 github.com/kbs0830/StreetLab · PINGWEI LI",
+    "運人量為模型估算；LOS 門檻：2022 年臺灣公路容量手冊表 19.5。出處詳見 github.com/kbs0830/StreetLab（docs/MODEL.md） · PINGWEI LI",
     56,
     footerY,
   );

@@ -33,7 +33,7 @@ export const SEGMENT_CATALOG = {
     isPedestrianSpace: true,
     isPhysicalSidewalk: true,
     isMotorVehicleLane: false,
-    sourceNote: "淨寬原則參考《市區道路及附屬工程設計規範》；運量為模型假設",
+    sourceNote: "最小淨寬 1.5 m（路寬 12 m 以下 1.2 m）：《市區道路及附屬工程設計標準》第 16 條；運量為模型假設",
   },
   "marked-sidewalk": {
     kind: "marked-sidewalk",
@@ -97,7 +97,7 @@ export const SEGMENT_CATALOG = {
     isPedestrianSpace: false,
     isPhysicalSidewalk: false,
     isMotorVehicleLane: false,
-    sourceNote: "支援行人兩段式安全穿越（建議 >= 1.8m，模型假設）",
+    sourceNote: "寬度以 1.5 m 以上為宜：《市區道路及附屬工程設計規範》15.2.5",
   },
   "bike-lane-protected": {
     kind: "bike-lane-protected",
@@ -113,7 +113,7 @@ export const SEGMENT_CATALOG = {
     isPedestrianSpace: false,
     isPhysicalSidewalk: false,
     isMotorVehicleLane: false,
-    sourceNote: "模型假設（參考 NACTO / CROW 保護型單向自行車道量級）",
+    sourceNote: "寬度下限 1.2 m：設計標準第 11 條；單向運量為模型假設（查無一手出處）",
   },
   "bike-lane-painted": {
     kind: "bike-lane-painted",
@@ -145,7 +145,7 @@ export const SEGMENT_CATALOG = {
     isPedestrianSpace: false,
     isPhysicalSidewalk: false,
     isMotorVehicleLane: true,
-    sourceNote: "模型假設（一般市區公車專用道量級，參考 NACTO 4,000–8,000）",
+    sourceNote: "最小寬 3.0 m：設計標準第 11 條；運量為模型假設，落在 NACTO 專用大眾運輸道 4,000–8,000 之內（次級來源）",
   },
   "lrt-lane": {
     kind: "lrt-lane",
@@ -157,11 +157,11 @@ export const SEGMENT_CATALOG = {
     minWidthM: 3.25,
     maxWidthM: 4.5,
     stepM: 0.25,
-    basePphpd: 12000,
+    basePphpd: 1500,
     isPedestrianSpace: false,
     isPhysicalSidewalk: false,
     isMotorVehicleLane: false,
-    sourceNote: "模型假設（量級參考，後續將依高雄輕軌實際班距與編組校正）",
+    sourceNote: "高雄輕軌現況：每列滿載 250 人 × 尖峰每小時 6 班（高雄市捷運局）；是現行班表值，不是路權的最大潛力",
   },
   "motor-lane": {
     kind: "motor-lane",
@@ -177,7 +177,7 @@ export const SEGMENT_CATALOG = {
     isPedestrianSpace: false,
     isPhysicalSidewalk: false,
     isMotorVehicleLane: true,
-    sourceNote: "標準寬 3.25m、最小 2.80m 參考《市區道路及附屬工程設計規範》；運量為模型假設",
+    sourceNote: "最小寬依道路等級：主要／次要 3.0 m、服務道路 2.8 m（設計標準第 11 條）；運量為模型假設，落在 NACTO 600–1,600 之內（次級來源）",
   },
   "curb-zone": {
     kind: "curb-zone",
