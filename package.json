@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.28.0",
   "description": "台灣人本街道斷面實驗室：積木式道路寬度配置、每小時運人量（PPHPD）與行人服務水準即時試算",
   "engines": {
     "node": ">=22"

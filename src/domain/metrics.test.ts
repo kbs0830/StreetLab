@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { evaluateStreet } from "./metrics";
 import { STREET_PRESETS } from "./presets";
+import type { StreetDesign } from "./types";
+
+function los(segments: StreetDesign["segments"]) {
+  return evaluateStreet({ name: "los", rowWidthM: 20, segments }).pedestrianLos;
+}
 
 describe("STREET_PRESETS invariants", () => {
   it("every preset sums exactly to its declared ROW width with zero overflow", () => {
@@ -33,6 +38,12 @@ describe("evaluateStreet", () => {
     expect(after.crossingTimeSeniorS).toBeLessThan(before.crossingTimeSeniorS);
     expect(after.physicalSidewalkWidthM).toBeGreaterThanOrEqual(5);
     expect(after.hasRefugeIsland).toBe(true);
+  });
+
+  it("grades LOS F without a physical sidewalk, however wide the painted or arcade space is", () => {
+    expect(los([{ id: "a", kind: "marked-sidewalk", widthM: 3 }])).toBe("F");
+    expect(los([{ id: "a", kind: "arcade", widthM: 4.5 }])).toBe("F");
+    expect(los([{ id: "a", kind: "sidewalk", widthM: 1 }])).toBe("A");
   });
 
   it("reports row-overflow when segments exceed ROW width", () => {

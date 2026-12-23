@@ -101,6 +101,21 @@ export function compareMetrics(
 }
 
 /**
+ * 網址只存元件順序，不存 id。用呼叫端記住的 id 對回去，讓 React key、選取與鍵盤焦點跟著元件走；
+ * 數量對不上（例如直接改網址）時退回位置編號。
+ */
+export function withStableIds(
+  segments: readonly StreetSegment[],
+  ids: readonly string[],
+): StreetSegment[] {
+  const usable = ids.length === segments.length;
+  return segments.map((seg, i) => ({
+    ...seg,
+    id: (usable ? ids[i] : undefined) ?? `u${i + 1}`,
+  }));
+}
+
+/**
  * 產生新元件並附加到列表尾端（或指定索引之後）
  */
 export function addSegment(

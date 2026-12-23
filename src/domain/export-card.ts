@@ -90,7 +90,7 @@ export async function downloadPngShareCard(
 
     ctx.fillStyle = "#1a1a1a";
     ctx.font = "600 30px system-ui, -apple-system, sans-serif";
-    ctx.fillText(`${design.name}（${design.rowWidthM} m）`, 56, 112);
+    ctx.fillText(`${design.name}（${design.rowWidthM} m）`, 56, 112, W - 112);
 
     // Cross-section SVG
     ctx.drawImage(img, 56, 144, 1088, 299);

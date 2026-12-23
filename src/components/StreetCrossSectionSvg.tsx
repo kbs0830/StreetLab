@@ -287,7 +287,7 @@ export function StreetCrossSectionSvg({
       viewBox={`0 0 ${VIEW_W} ${viewH}`}
       role="img"
       aria-label={`${design.name}（路權 ${design.rowWidthM} 公尺）：由左至右為 ${summary}`}
-      className="h-auto w-full select-none"
+      className={`h-auto w-full min-w-[720px] select-none ${compact ? "lg:min-w-0" : ""}`}
     >
       {/* Paper canvas backdrop */}
       <rect x="0" y="0" width={VIEW_W} height={viewH} fill="var(--svg-bg)" rx="4" />

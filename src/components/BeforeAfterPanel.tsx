@@ -122,20 +122,24 @@ export function BeforeAfterPanel({
 
       {/* Side-by-side compact SVG cross sections */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-sm border border-(--border) bg-(--bg) p-3 space-y-2">
+        <div className="rounded-sm border border-(--border) bg-(--bg) p-3 min-w-0 space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="font-mono text-[11px] text-(--muted)">BEFORE</span>
             <span className="font-medium">{baselineDesign.name}</span>
           </div>
-          <StreetCrossSectionSvg design={baselineDesign} compact />
+          <div role="region" aria-label="改善前斷面圖（可左右捲動）" tabIndex={0} className="overflow-x-auto">
+            <StreetCrossSectionSvg design={baselineDesign} compact />
+          </div>
         </div>
 
-        <div className="rounded-sm border border-(--accent) bg-(--bg) p-3 space-y-2">
+        <div className="rounded-sm border border-(--accent) bg-(--bg) p-3 min-w-0 space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="font-mono text-[11px] text-(--accent)">AFTER（編輯中）</span>
             <span className="font-medium">{currentDesign.name}</span>
           </div>
-          <StreetCrossSectionSvg design={currentDesign} compact />
+          <div role="region" aria-label="改善後斷面圖（可左右捲動）" tabIndex={0} className="overflow-x-auto">
+            <StreetCrossSectionSvg design={currentDesign} compact />
+          </div>
         </div>
       </div>
     </section>

@@ -1,13 +1,14 @@
 "use client";
 
 import { parseAsString, useQueryStates } from "nuqs";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import {
   addSegment,
   mirrorLeftHalf,
   moveSegment,
   removeSegment,
   resizeSegment,
+  withStableIds,
 } from "@/domain/compare";
 import { downloadPngShareCard, downloadSvgFile } from "@/domain/export-card";
 import { evaluateStreet } from "@/domain/metrics";
@@ -15,6 +16,7 @@ import { DEFAULT_PRESET, STREET_PRESETS } from "@/domain/presets";
 import type { SegmentKind, StreetDesign } from "@/domain/types";
 import { decodeStreetParams, encodeStreetParams } from "@/domain/url-codec";
 import { BeforeAfterPanel } from "./BeforeAfterPanel";
+import { DraftInput } from "./DraftInput";
 import { MetricsDashboard } from "./MetricsDashboard";
 import { ModelReferenceModal } from "./ModelReferenceModal";
 import { SegmentEditor } from "./SegmentEditor";
@@ -29,6 +31,14 @@ const queryParsers = {
   cmp: parseAsString,
 };
 
+const DARK_QUERY = "(prefers-color-scheme: dark)";
+
+function subscribeSystemDark(onChange: () => void) {
+  const mq = window.matchMedia(DARK_QUERY);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+
 export function StreetLabApp() {
   const [params, setParams] = useQueryStates(queryParsers, {
     history: "replace",
@@ -40,7 +50,11 @@ export function StreetLabApp() {
     [params.w, params.s, params.name],
   );
 
-  const design: StreetDesign = decodedFromUrl ?? DEFAULT_PRESET.design;
+  const [segmentIds, setSegmentIds] = useState<string[]>([]);
+  const design: StreetDesign = useMemo(() => {
+    const base = decodedFromUrl ?? DEFAULT_PRESET.design;
+    return { ...base, segments: withStableIds(base.segments, segmentIds) };
+  }, [decodedFromUrl, segmentIds]);
   const hasInvalidQuery = Boolean((params.w || params.s) && !decodedFromUrl);
 
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -50,6 +64,13 @@ export function StreetLabApp() {
   const [modelOpen, setModelOpen] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [theme, setTheme] = useState<"auto" | "light" | "dark">("auto");
+  const systemDark = useSyncExternalStore(
+    subscribeSystemDark,
+    () => window.matchMedia(DARK_QUERY).matches,
+    () => false,
+  );
+  const isDark = theme === "auto" ? systemDark : theme === "dark";
+  const [lastPresetId, setLastPresetId] = useState(DEFAULT_PRESET.id);
 
   const compareEnabled = Boolean(params.cmp);
   const baselinePreset =
@@ -67,6 +88,7 @@ export function StreetLabApp() {
 
   function commitDesign(next: StreetDesign) {
     const encoded = encodeStreetParams(next);
+    setSegmentIds(next.segments.map((seg) => seg.id));
     void setParams({ w: encoded.w, s: encoded.s, name: next.name });
   }
 
@@ -74,8 +96,15 @@ export function StreetLabApp() {
     const preset = STREET_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
     commitDesign(preset.design);
+    setLastPresetId(preset.id);
     setSelectedId(preset.design.segments[0]?.id ?? null);
     setStatusMsg(`已載入模板：${preset.label}`);
+  }
+
+  function handleReset() {
+    // 重新整理後只剩網址，先用名稱認模板，認不出來才用最後載入的
+    const current = STREET_PRESETS.find((p) => p.design.name === design.name);
+    applyPreset(current?.id ?? lastPresetId);
   }
 
   function handleAdd(kind: SegmentKind) {
@@ -98,14 +127,16 @@ export function StreetLabApp() {
   }
 
   function handleRemove(id: string) {
+    const index = design.segments.findIndex((s) => s.id === id);
     const next = removeSegment(design.segments, id);
     commitDesign({ ...design, segments: next });
-    if (selectedId === id) setSelectedId(next[0]?.id ?? null);
+    if (selectedId === id) setSelectedId((next[index] ?? next[index - 1])?.id ?? null);
   }
 
   function handleMirror() {
     const next = mirrorLeftHalf(design.segments);
     commitDesign({ ...design, segments: next });
+    setSelectedId(next[0]?.id ?? null);
     setStatusMsg("已依左半段左右對稱鏡像");
   }
 
@@ -137,7 +168,7 @@ export function StreetLabApp() {
   }
 
   function toggleTheme() {
-    const next = theme === "dark" ? "light" : "dark";
+    const next = isDark ? "light" : "dark";
     setTheme(next);
     document.documentElement.dataset.theme = next;
   }
@@ -200,7 +231,7 @@ export function StreetLabApp() {
             aria-label="切換淺色或深色模式"
             className="min-h-10 rounded-sm border border-(--field-border) bg-(--bg) px-3 font-mono text-xs hover:border-(--accent)"
           >
-            {theme === "dark" ? "淺色" : "深色"}
+            {isDark ? "淺色" : "深色"}
           </button>
         </div>
       </header>
@@ -228,16 +259,25 @@ export function StreetLabApp() {
           </h2>
           <label className="inline-flex items-center gap-2 text-xs text-(--muted)">
             <span>設計名稱</span>
-            <input
+            <DraftInput
               type="text"
               value={design.name}
               maxLength={80}
-              onChange={(e) => commitDesign({ ...design, name: e.target.value || "自訂斷面" })}
+              onCommit={(name) => {
+                if (name.trim()) commitDesign({ ...design, name });
+              }}
               className="min-h-9 w-48 rounded-sm border border-(--field-border) bg-(--bg) px-2.5 text-xs text-(--text)"
             />
           </label>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleReset}
+            className="min-h-10 rounded-sm border border-(--field-border) bg-(--bg) px-3 text-xs hover:border-(--accent)"
+          >
+            重設為目前模板
+          </button>
           {STREET_PRESETS.map((preset) => {
             const active =
               design.name === preset.design.name &&
@@ -275,7 +315,12 @@ export function StreetLabApp() {
             點選任一斷面可直接選取並於下方微調寬度
           </span>
         </div>
-        <div className="overflow-x-auto rounded-sm border border-(--border) bg-(--bg) p-2">
+        <div
+          role="region"
+          aria-label="斷面圖（可左右捲動）"
+          tabIndex={0}
+          className="overflow-x-auto rounded-sm border border-(--border) bg-(--bg) p-2"
+        >
           <StreetCrossSectionSvg
             svgId={MAIN_SVG_ID}
             design={design}

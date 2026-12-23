@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { SEGMENT_CATALOG } from "@/domain/catalog";
 import type { SegmentKind, StreetDesign, StreetMetrics } from "@/domain/types";
+import { DraftInput } from "./DraftInput";
 
 interface SegmentEditorProps {
   design: StreetDesign;
@@ -48,6 +49,18 @@ export function SegmentEditor({
 }: SegmentEditorProps) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [showAddPalette, setShowAddPalette] = useState(false);
+  const cardsRef = useRef<HTMLDivElement>(null);
+
+  function removeAndKeepFocus(index: number) {
+    const target = design.segments[index];
+    const neighbor = design.segments[index + 1] ?? design.segments[index - 1];
+    if (!target || !neighbor) return;
+    // 被刪的卡片會帶走焦點，先移到隔壁卡片的刪除鈕
+    cardsRef.current
+      ?.querySelector<HTMLButtonElement>(`[data-remove-id="${neighbor.id}"]`)
+      ?.focus();
+    onRemove(target.id);
+  }
 
   const usedPct = Math.min(100, (metrics.usedWidthM / design.rowWidthM) * 100);
   const overflow = metrics.remainingWidthM < 0;
@@ -81,14 +94,14 @@ export function SegmentEditor({
           })}
           <label className="inline-flex items-center gap-1.5 text-xs text-(--muted)">
             <span className="sr-only">自訂路權寬度（公尺）</span>
-            <input
+            <DraftInput
               type="number"
               min={8}
               max={40}
               step={0.5}
-              value={design.rowWidthM}
-              onChange={(e) => {
-                const v = Number(e.target.value);
+              value={String(design.rowWidthM)}
+              onCommit={(text) => {
+                const v = Number(text);
                 if (Number.isFinite(v) && v >= 8 && v <= 40) onRowWidthChange(v);
               }}
               aria-label="自訂路權寬度（公尺）"
@@ -186,7 +199,7 @@ export function SegmentEditor({
         <p className="text-[11px] text-(--muted)">
           可拖曳排序，或使用「←／→」與「−／+」以純鍵盤與觸控精調（由左至右對應斷面圖）。
         </p>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div ref={cardsRef} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {design.segments.map((seg, index) => {
             const spec = SEGMENT_CATALOG[seg.kind];
             const isSelected = selectedId === seg.id;
@@ -231,8 +244,9 @@ export function SegmentEditor({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onRemove(seg.id);
+                      removeAndKeepFocus(index);
                     }}
+                    data-remove-id={seg.id}
                     disabled={design.segments.length <= 1}
                     aria-label={`刪除第 ${index + 1} 段 ${spec.zh}`}
                     className="min-h-8 min-w-8 rounded-sm border border-(--border) bg-(--bg) text-xs text-(--muted) hover:border-(--warn) hover:text-(--warn) disabled:opacity-40"
@@ -242,6 +256,7 @@ export function SegmentEditor({
                 </div>
 
                 <div className="mt-2.5 flex items-center justify-between gap-1.5">
+                  {/* 到底時用 aria-disabled 而非 disabled，否則鍵盤焦點會被踢掉；範圍由 domain 層夾住 */}
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
@@ -249,9 +264,9 @@ export function SegmentEditor({
                         e.stopPropagation();
                         onMove(index, index - 1);
                       }}
-                      disabled={index === 0}
+                      aria-disabled={index === 0}
                       aria-label={`將 ${spec.zh} 左移`}
-                      className="min-h-9 min-w-9 rounded-sm border border-(--field-border) bg-(--bg) text-xs disabled:opacity-35"
+                      className="min-h-9 min-w-9 rounded-sm border border-(--field-border) bg-(--bg) text-xs aria-disabled:opacity-35"
                     >
                       ←
                     </button>
@@ -261,9 +276,9 @@ export function SegmentEditor({
                         e.stopPropagation();
                         onMove(index, index + 1);
                       }}
-                      disabled={index === design.segments.length - 1}
+                      aria-disabled={index === design.segments.length - 1}
                       aria-label={`將 ${spec.zh} 右移`}
-                      className="min-h-9 min-w-9 rounded-sm border border-(--field-border) bg-(--bg) text-xs disabled:opacity-35"
+                      className="min-h-9 min-w-9 rounded-sm border border-(--field-border) bg-(--bg) text-xs aria-disabled:opacity-35"
                     >
                       →
                     </button>
@@ -276,9 +291,9 @@ export function SegmentEditor({
                         e.stopPropagation();
                         onResize(seg.id, -spec.stepM);
                       }}
-                      disabled={!canShrink}
+                      aria-disabled={!canShrink}
                       aria-label={`縮窄 ${spec.zh} ${spec.stepM} 公尺`}
-                      className="min-h-9 min-w-9 rounded-sm border border-(--field-border) bg-(--bg) font-mono text-xs disabled:opacity-35"
+                      className="min-h-9 min-w-9 rounded-sm border border-(--field-border) bg-(--bg) font-mono text-xs aria-disabled:opacity-35"
                     >
                       −
                     </button>
@@ -288,9 +303,9 @@ export function SegmentEditor({
                         e.stopPropagation();
                         onResize(seg.id, spec.stepM);
                       }}
-                      disabled={!canGrow}
+                      aria-disabled={!canGrow}
                       aria-label={`加寬 ${spec.zh} ${spec.stepM} 公尺`}
-                      className="min-h-9 min-w-9 rounded-sm border border-(--field-border) bg-(--bg) font-mono text-xs disabled:opacity-35"
+                      className="min-h-9 min-w-9 rounded-sm border border-(--field-border) bg-(--bg) font-mono text-xs aria-disabled:opacity-35"
                     >
                       +
                     </button>

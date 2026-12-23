@@ -7,6 +7,7 @@ import {
   moveSegment,
   removeSegment,
   resizeSegment,
+  withStableIds,
 } from "./compare";
 import { evaluateStreet } from "./metrics";
 import { STREET_PRESETS } from "./presets";
@@ -30,6 +31,21 @@ describe("compareMetrics & computeModeEfficiency", () => {
     const sumCapPct = rows.reduce((a, r) => a + r.capacitySharePct, 0);
     expect(sumCapPct).toBeGreaterThan(99);
     expect(sumCapPct).toBeLessThanOrEqual(101);
+  });
+});
+
+describe("withStableIds", () => {
+  const decoded = [
+    { id: "u1", kind: "motor-lane" as const, widthM: 3 },
+    { id: "u2", kind: "sidewalk" as const, widthM: 2 },
+  ];
+
+  it("keeps remembered ids in order", () => {
+    expect(withStableIds(decoded, ["b", "a"]).map((s) => s.id)).toEqual(["b", "a"]);
+  });
+
+  it("falls back to positional ids when the count no longer matches", () => {
+    expect(withStableIds(decoded, ["a"]).map((s) => s.id)).toEqual(["u1", "u2"]);
   });
 });
 

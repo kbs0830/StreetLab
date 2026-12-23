@@ -21,10 +21,10 @@ function classifyPedestrianLos(
   physicalSidewalkWidthM: number,
   peakPedFlowPph: number,
 ): PedestrianLos {
-  if (effectivePedWidthM < 0.9) return "F";
+  // docs/MODEL.md §3：實體人行道不足 0.9 m 一律 F（標線與騎樓不算實體）
+  if (physicalSidewalkWidthM < 0.9) return "F";
   // 每分鐘每公尺行人流率 vp = (雙向尖峰人/小時) / 60 / 有效淨寬
   const vp = peakPedFlowPph / 60 / effectivePedWidthM;
-  if (physicalSidewalkWidthM === 0 && vp > 33) return "F";
   if (vp <= 16) return "A";
   if (vp <= 23) return "B";
   if (vp <= 33) return "C";
