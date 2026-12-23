@@ -42,6 +42,11 @@ describe("resolveBaseline", () => {
     }
   });
 
+  it("flags an unknown preset id", () => {
+    const b = resolveBaseline({ ...none, cmp: "toString" });
+    expect(b).toMatchObject({ enabled: true, id: STREET_PRESETS[0]!.id, invalid: true });
+  });
+
   it("truncates an over-long baseline name instead of rejecting the design", () => {
     const b = resolveBaseline({ ...none, bw: w, bs: s, bn: "路".repeat(200) });
     expect(b.design.name).toHaveLength(80);

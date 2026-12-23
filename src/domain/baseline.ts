@@ -18,7 +18,7 @@ interface Baseline {
   design: StreetDesign;
   /** 網址裡的 bw／bs 有效時可選的自訂基準 */
   custom: StreetDesign | null;
-  /** 網址指定了自訂基準但內容無效 */
+  /** 網址指定的自訂基準無效，或模板 id 不存在 */
   invalid: boolean;
 }
 
@@ -31,11 +31,13 @@ export function resolveBaseline({ cmp, bw, bs, bn }: BaselineParams): Baseline {
   const name = bn?.trim().slice(0, 80) || "自訂基準";
   const custom = decodeStreetParams(bw, bs, name);
   const enabled = Boolean(cmp) || hasCustomParams;
-  const invalid = (hasCustomParams || cmp === CUSTOM_BASELINE_ID) && !custom;
+  const chosen = STREET_PRESETS.find((p) => p.id === cmp);
+  const unknownId = Boolean(cmp) && cmp !== CUSTOM_BASELINE_ID && !chosen;
+  const invalid = ((hasCustomParams || cmp === CUSTOM_BASELINE_ID) && !custom) || unknownId;
 
   if (custom && (!cmp || cmp === CUSTOM_BASELINE_ID)) {
     return { enabled, id: CUSTOM_BASELINE_ID, design: custom, custom, invalid };
   }
-  const preset = STREET_PRESETS.find((p) => p.id === cmp) ?? STREET_PRESETS[0]!;
+  const preset = chosen ?? STREET_PRESETS[0]!;
   return { enabled, id: preset.id, design: preset.design, custom, invalid };
 }
