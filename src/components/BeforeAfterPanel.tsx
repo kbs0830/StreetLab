@@ -19,6 +19,7 @@ interface BeforeAfterPanelProps {
   baselineMetrics: StreetMetrics;
   currentDesign: StreetDesign;
   currentMetrics: StreetMetrics;
+  showShade: boolean;
 }
 
 type Side = "before" | "after";
@@ -42,6 +43,7 @@ export function BeforeAfterPanel({
   baselineMetrics,
   currentDesign,
   currentMetrics,
+  showShade,
 }: BeforeAfterPanelProps) {
   const tiles = buildDeltaTiles(baselineMetrics, currentMetrics);
   const isWide = useSyncExternalStore(
@@ -199,10 +201,16 @@ export function BeforeAfterPanel({
                 <StreetCrossSectionSvg
                   design={panel.design}
                   layout="narrow"
+                  showShade={showShade}
                   className="mx-auto max-w-xl"
                 />
                 {/* 匯出圖卡用的寬版，不顯示 */}
-                <StreetCrossSectionSvg svgId={panel.svgId} design={panel.design} className="hidden" />
+                <StreetCrossSectionSvg
+                  svgId={panel.svgId}
+                  design={panel.design}
+                  showShade={showShade}
+                  className="hidden"
+                />
               </div>
             </div>
           );

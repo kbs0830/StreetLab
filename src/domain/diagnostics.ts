@@ -1,4 +1,5 @@
 import { SEGMENT_CATALOG } from "./catalog";
+import { hasShadeSource, MIN_PLANTING_WIDTH_M } from "./climate";
 import type {
   ComplianceDiagnostic,
   SegmentKind,
@@ -217,6 +218,15 @@ export function diagnose(
       title: "幹道缺少路側臨停／卸貨空間",
       detail:
         "台灣商業或住宅幹道若未明確劃設避車彎或臨停卸貨區，最外側車道實務上容易被外送與貨車違停佔用。",
+    });
+  }
+
+  if (metrics.pedestrianWidthM > 0 && !hasShadeSource(segments)) {
+    found.push({
+      id: "no-shade",
+      severity: "info",
+      title: "人行空間缺乏遮蔭",
+      detail: `整條斷面沒有騎樓，也沒有 ${MIN_PLANTING_WIDTH_M} m 以上可種行道樹的設施帶或庇護島。夏季日照下步行舒適度可能偏低。這是舒適度提醒，不是法規或安全檢核。`,
     });
   }
 

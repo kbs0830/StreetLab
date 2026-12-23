@@ -25,6 +25,7 @@ import type { RuleId } from "@/domain/rules";
 import type { LaneDirection, SegmentKind, StreetDesign } from "@/domain/types";
 import { decodeStreetParams, encodeStreetParams } from "@/domain/url-codec";
 import { AFTER_SVG_ID, BEFORE_SVG_ID, BeforeAfterPanel } from "./BeforeAfterPanel";
+import { ClimateCard } from "./ClimateCard";
 import { DraftInput } from "./DraftInput";
 import { MetricsDashboard } from "./MetricsDashboard";
 import { ModelReferenceModal } from "./ModelReferenceModal";
@@ -98,6 +99,7 @@ export function StreetLabApp() {
   const [focusedRule, setFocusedRule] = useState<RuleId | null>(null);
   const [cardTheme, setCardTheme] = useState<CardTheme>("light");
   const [statusMsg, setStatusMsg] = useState("");
+  const [showShade, setShowShade] = useState(false);
   const theme = useSyncExternalStore<ThemeChoice>(subscribeTheme, readTheme, () => "auto");
   const systemDark = useSyncExternalStore(
     subscribeSystemDark,
@@ -478,12 +480,22 @@ export function StreetLabApp() {
           <span className="font-mono text-(--muted)">
             點選任一斷面可直接選取並於下方微調寬度
           </span>
+          <label className="flex min-h-8 items-center gap-2">
+            <input
+              type="checkbox"
+              checked={showShade}
+              onChange={(e) => setShowShade(e.target.checked)}
+              className="size-6 accent-(--accent)"
+            />
+            顯示遮蔭範圍
+          </label>
         </div>
         <div className="rounded-sm border border-(--border) bg-(--bg) p-2">
           {/* 手機顯示窄版；寬版仍留在頁面上，匯出一律用它 */}
           <StreetCrossSectionSvg
             svgId={MAIN_SVG_ID}
             design={design}
+            showShade={showShade}
             selectedId={selectedId}
             onSelect={handleSelectFromDiagram}
             className="max-md:hidden"
@@ -491,6 +503,7 @@ export function StreetLabApp() {
           <StreetCrossSectionSvg
             design={design}
             layout="narrow"
+            showShade={showShade}
             selectedId={selectedId}
             onSelect={handleSelectFromDiagram}
             className="md:hidden"
@@ -509,6 +522,7 @@ export function StreetLabApp() {
           baselineMetrics={baselineMetrics}
           currentDesign={design}
           currentMetrics={metrics}
+          showShade={showShade}
         />
       )}
 
@@ -526,6 +540,8 @@ export function StreetLabApp() {
         onRemove={handleRemove}
         onMirror={handleMirror}
       />
+
+      <ClimateCard design={design} />
 
       {/* Metrics & diagnostics */}
       <MetricsDashboard
