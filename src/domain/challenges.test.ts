@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SEGMENT_CATALOG } from "./catalog";
 import { CHALLENGES, evaluateChallenge, findChallenge } from "./challenges";
+import { STREET_PRESETS } from "./presets";
 import type { SegmentKind, StreetDesign } from "./types";
 
 type Lane = readonly [SegmentKind, number];
@@ -51,7 +52,7 @@ const SOLUTIONS: Record<string, { pass: StreetDesign; fail: StreetDesign }> = {
     pass: street(
       30,
       mirrored(
-        [["sidewalk", 3], ["buffer", 1.5], ["motor-lane", 3], ["motor-lane", 3], ["bus-lane", 3.25]],
+        [["sidewalk", 3], ["buffer", 1.5], ["bike-lane-protected", 2], ["motor-lane", 3], ["bus-lane", 3.25]],
         ["refuge-island", 2.5],
       ),
     ),
@@ -143,4 +144,13 @@ describe("challenges", () => {
     expect(findChallenge(null)).toBeNull();
     expect(findChallenge("lane12")?.rowWidthM).toBe(12);
   });
+});
+
+it("內建模板不能直接過關", () => {
+  const solved = CHALLENGES.flatMap((challenge) =>
+    STREET_PRESETS.filter((preset) => evaluateChallenge(challenge, preset.design).complete).map(
+      (preset) => `${challenge.id}：${preset.id}`,
+    ),
+  );
+  expect(solved).toEqual([]);
 });

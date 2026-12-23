@@ -156,6 +156,13 @@ export const CHALLENGES: readonly Challenge[] = [
     rules: [
       fits(30),
       transit,
+      {
+        label: "有實體分隔的自行車道",
+        check: ({ design }) => {
+          const count = design.segments.filter((s) => s.kind === "bike-lane-protected").length;
+          return { ok: count > 0, value: `${count} 條` };
+        },
+      },
       bothSidewalks(2.5),
       {
         label: "行人服務水準 A 或 B",
