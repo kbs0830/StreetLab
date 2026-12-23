@@ -31,6 +31,8 @@ import { CaseLibrary } from "./CaseLibrary";
 import { ChallengePanel } from "./ChallengePanel";
 import { ClimateCard } from "./ClimateCard";
 import { DraftInput } from "./DraftInput";
+import { JUNCTION_SVG_ID, JunctionView } from "./junction/JunctionView";
+import { ViewTabs, viewPanelId, viewTabId } from "./junction/ViewTabs";
 import { MetricsDashboard } from "./MetricsDashboard";
 import { ModelReferenceModal } from "./ModelReferenceModal";
 import { SegmentEditor } from "./SegmentEditor";
@@ -48,6 +50,7 @@ const queryParsers = {
   bs: parseAsString,
   bn: parseAsString,
   ch: parseAsString,
+  view: parseAsString,
 };
 
 const HISTORY_LIMIT = 50;
@@ -120,6 +123,7 @@ export function StreetLabApp() {
     [params.cmp, params.bw, params.bs, params.bn],
   );
   const compareEnabled = baseline.enabled;
+  const view = params.view === "junction" ? "junction" : "section";
 
   const metrics = useMemo(
     () => evaluateStreet(design, modelParams),
@@ -304,6 +308,13 @@ export function StreetLabApp() {
   }
 
   function handleDownloadSvg() {
+    if (view === "junction") {
+      const plan = document.getElementById(JUNCTION_SVG_ID);
+      if (!(plan instanceof SVGSVGElement)) return;
+      downloadSvgFile(plan, `streetlab-${design.rowWidthM}m-junction.svg`, cardTheme);
+      setStatusMsg("已下載路口平面圖 SVG");
+      return;
+    }
     const el = document.getElementById(MAIN_SVG_ID);
     if (!(el instanceof SVGSVGElement)) return;
     downloadSvgFile(el, `streetlab-${design.rowWidthM}m.svg`, cardTheme);
@@ -371,6 +382,7 @@ export function StreetLabApp() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            hidden={view === "junction"}
             onClick={toggleCompare}
             aria-pressed={compareEnabled}
             className={`min-h-10 rounded-sm border px-3 text-xs font-medium transition-colors ${
@@ -427,6 +439,7 @@ export function StreetLabApp() {
           </button>
           <button
             type="button"
+            hidden={view === "junction"}
             onClick={() => void handleDownloadPng()}
             className="min-h-10 rounded-sm border border-(--field-border) bg-(--bg) px-3 text-xs hover:border-(--accent)"
           >
@@ -527,87 +540,111 @@ export function StreetLabApp() {
         />
       </div>
 
-      {/* Main SVG Cross-Section */}
-      <section
-        aria-label="街道斷面工程圖"
-        className="rounded-sm border border-(--border) bg-(--surface) p-4 sm:p-6 space-y-3"
+      <ViewTabs
+        view={view}
+        onChange={(next) => void setParams({ view: next === "junction" ? next : null })}
+      />
+      <div
+        role="tabpanel"
+        id={viewPanelId("junction")}
+        aria-labelledby={viewTabId("junction")}
+        hidden={view !== "junction"}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-medium">{design.name}</span>
-          <span className="font-mono text-(--muted)">
-            點選任一斷面可直接選取並於下方微調寬度
-          </span>
-          <label className="flex min-h-8 items-center gap-2">
-            <input
-              type="checkbox"
-              checked={showShade}
-              onChange={(e) => setShowShade(e.target.checked)}
-              className="size-6 accent-(--accent)"
-            />
-            顯示遮蔭範圍
-          </label>
-        </div>
-        <div className="rounded-sm border border-(--border) bg-(--bg) p-2">
-          {/* 手機顯示窄版；寬版仍留在頁面上，匯出一律用它 */}
-          <StreetCrossSectionSvg
-            svgId={MAIN_SVG_ID}
-            design={design}
-            showShade={showShade}
-            selectedId={selectedId}
-            onSelect={handleSelectFromDiagram}
-            className="max-md:hidden"
-          />
-          <StreetCrossSectionSvg
-            design={design}
-            layout="narrow"
-            showShade={showShade}
-            selectedId={selectedId}
-            onSelect={handleSelectFromDiagram}
-            className="md:hidden"
-          />
-        </div>
-      </section>
+        {view === "junction" && <JunctionView design={design} />}
+      </div>
+      <div
+        role="tabpanel"
+        id={viewPanelId("section")}
+        aria-labelledby={viewTabId("section")}
+        hidden={view !== "section"}
+        className="space-y-8"
+      >
+        {view === "section" && (
+          <>
+              {/* Main SVG Cross-Section */}
+              <section
+                aria-label="街道斷面工程圖"
+                className="rounded-sm border border-(--border) bg-(--surface) p-4 sm:p-6 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-medium">{design.name}</span>
+                  <span className="font-mono text-(--muted)">
+                    點選任一斷面可直接選取並於下方微調寬度
+                  </span>
+                  <label className="flex min-h-8 items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={showShade}
+                      onChange={(e) => setShowShade(e.target.checked)}
+                      className="size-6 accent-(--accent)"
+                    />
+                    顯示遮蔭範圍
+                  </label>
+                </div>
+                <div className="rounded-sm border border-(--border) bg-(--bg) p-2">
+                  {/* 手機顯示窄版；寬版仍留在頁面上，匯出一律用它 */}
+                  <StreetCrossSectionSvg
+                    svgId={MAIN_SVG_ID}
+                    design={design}
+                    showShade={showShade}
+                    selectedId={selectedId}
+                    onSelect={handleSelectFromDiagram}
+                    className="max-md:hidden"
+                  />
+                  <StreetCrossSectionSvg
+                    design={design}
+                    showShade={showShade}
+                    layout="narrow"
+                    selectedId={selectedId}
+                    onSelect={handleSelectFromDiagram}
+                    className="md:hidden"
+                  />
+                </div>
+              </section>
 
-      {/* Optional Before / After comparison */}
-      {compareEnabled && (
-        <BeforeAfterPanel
-          baselineId={baseline.id}
-          customBaseline={baseline.custom}
-          onUseCurrentAsBaseline={handleUseCurrentAsBaseline}
-          onBaselineChange={(id) => void setParams({ cmp: id })}
-          baselineDesign={baseline.design}
-          baselineMetrics={baselineMetrics}
-          currentDesign={design}
-          currentMetrics={metrics}
-          showShade={showShade}
-        />
-      )}
+              {/* Optional Before / After comparison */}
+              {compareEnabled && (
+                <BeforeAfterPanel
+                  baselineId={baseline.id}
+                  customBaseline={baseline.custom}
+                  onUseCurrentAsBaseline={handleUseCurrentAsBaseline}
+                  onBaselineChange={(id) => void setParams({ cmp: id })}
+                  baselineDesign={baseline.design}
+                  baselineMetrics={baselineMetrics}
+                  currentDesign={design}
+                  currentMetrics={metrics}
+                  showShade={showShade}
+                />
+              )}
 
-      {/* Segment editor */}
-      <SegmentEditor
-        design={design}
-        metrics={metrics}
-        selectedId={selectedId}
-        onSelect={setSelectedId}
-        onRowWidthChange={(w) => commitDesign({ ...design, rowWidthM: w })}
-        onAdd={handleAdd}
-        onResize={handleResize}
-        onDirectionChange={handleDirection}
-        onMove={handleMove}
-        onRemove={handleRemove}
-        onMirror={handleMirror}
-      />
+              {/* Segment editor */}
+              <SegmentEditor
+                design={design}
+                metrics={metrics}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                onRowWidthChange={(w) => commitDesign({ ...design, rowWidthM: w })}
+                onAdd={handleAdd}
+                onResize={handleResize}
+                onDirectionChange={handleDirection}
+                onMove={handleMove}
+                onRemove={handleRemove}
+                onMirror={handleMirror}
+              />
 
-      <ClimateCard design={design} />
+              <ClimateCard design={design} />
 
-      {/* Metrics & diagnostics */}
-      <MetricsDashboard
-        design={design}
-        metrics={metrics}
-        params={modelParams}
-        onParamsChange={setModelParams}
-        onOpenModel={openModel}
-      />
+              {/* Metrics & diagnostics */}
+              <MetricsDashboard
+                design={design}
+                metrics={metrics}
+                params={modelParams}
+                onParamsChange={setModelParams}
+                onOpenModel={openModel}
+              />
+          </>
+        )}
+      </div>
 
       {/* Footer */}
       <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-(--border) pt-6 text-xs text-(--muted)">
