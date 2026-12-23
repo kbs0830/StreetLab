@@ -5,6 +5,8 @@ import {
   editor,
   expectSegments,
   gotoApp,
+  moreButton,
+  openCard,
   removeButtons,
   tabTo,
   urlParam,
@@ -13,6 +15,8 @@ import {
 
 const FOUR = "/?w=20&s=sw:2.5,bf:0.75,ml:3,cz:2";
 const START = ["sw:2.5", "bf:0.75", "ml:3", "cz:2"];
+const mainDiagram = (page: Page) =>
+  page.getByRole("region", { name: "街道斷面工程圖" }).locator("svg:visible");
 const themeToggle = (page: Page) => page.getByRole("button", { name: "切換淺色或深色模式" });
 
 test.describe("復原與重做", () => {
@@ -22,6 +26,7 @@ test.describe("復原與重做", () => {
     const redo = page.getByRole("button", { name: "重做" });
     await expect(undo).toHaveAttribute("aria-disabled", "true");
 
+    await openCard(page, 3);
     await page.getByRole("button", { name: "刪除第 3 段 汽機車車道" }).click();
     await page.getByRole("button", { name: "左右對稱鏡像" }).click();
     await expectSegments(page, ["sw:2.5", "bf:0.75", "bf:0.75", "sw:2.5"]);
@@ -86,7 +91,8 @@ test.describe("配色記憶", () => {
 });
 
 test.describe("剖面圖", () => {
-  test("純鍵盤可在圖上選取元件", async ({ page }) => {
+  test("純鍵盤可在圖上選取元件", async ({ page, isMobile }) => {
+    test.skip(isMobile, "窄版圖的元件太窄，鍵盤改用編輯卡片");
     await gotoApp(page, FOUR);
     const lane = page.getByRole("button", { name: /^第 3 段 汽機車車道/ });
     await expect(lane).toHaveAttribute("aria-pressed", "false");
@@ -97,24 +103,50 @@ test.describe("剖面圖", () => {
     await expect(page.getByRole("button", { name: /^加寬 汽機車車道/ })).toBeFocused();
   });
 
-  test("窄元件的寬度標註不互相重疊", async ({ page }) => {
-    await gotoApp(page, "/?w=30&s=sw:3,bf:0.5,bf:0.75,bf:0.5,bf:0.75,bf:0.5,ml:3.25,bf:0.5,sw:3");
-    const boxes = await page
-      .locator("#streetlab-main-svg [data-dim-label]")
-      .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
-    expect(boxes).toHaveLength(9);
-    const overlaps = boxes.flatMap((a, i) =>
-      boxes.slice(i + 1).filter(
-        (b) =>
-          a.left < b.right && b.left < a.right && a.top + 1 < b.bottom && b.top + 1 < a.bottom,
-      ),
-    );
-    expect(overlaps).toEqual([]);
+  for (const [title, path, count] of [
+    ["窄元件", "/?w=30&s=sw:3,bf:0.5,bf:0.75,bf:0.5,bf:0.75,bf:0.5,ml:3.25,bf:0.5,sw:3", 9],
+    ["改善版模板", "/?w=20&s=sw:2.5,bp:1.5,bf:0.75,cz:2,ml:3,ri:2,ml:3,bp:1.5,bf:0.75,sw:3", 10],
+  ] as const) {
+    test(`${title}：寬度與名稱不互相重疊，也不必左右捲動`, async ({ page }) => {
+      await gotoApp(page, path);
+      const boxes = await mainDiagram(page)
+        .locator("[data-dim-label], [data-name-label]")
+        .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+      expect(boxes.length).toBeGreaterThanOrEqual(count);
+      // 字框含行高留白，容許 1.5px 以內的相疊
+      const overlaps = boxes.flatMap((a, i) =>
+        boxes.slice(i + 1).filter(
+          (b) =>
+            a.left + 0.5 < b.right &&
+            b.left + 0.5 < a.right &&
+            a.top + 1.5 < b.bottom &&
+            b.top + 1.5 < a.bottom,
+        ),
+      );
+      expect(overlaps).toEqual([]);
+      const fits = await mainDiagram(page).evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return box.left >= 0 && box.right <= document.documentElement.clientWidth;
+      });
+      expect(fits).toBe(true);
+    });
+  }
+
+  test("名稱用中文，不出現代碼；匯出的對照圖也帶名稱", async ({ page }) => {
+    await gotoApp(page, "/?w=20&s=ms:1.5,cz:2,bp:1.5,bf:0.75,ml:3");
+    const names = await mainDiagram(page).locator("[data-name-label]").allTextContents();
+    expect(names).toHaveLength(5);
+    for (const name of names) expect(name).toMatch(/^[\u4e00-\u9fff／]+$/);
+
+    await page.getByRole("button", { name: "開啟前後對照" }).click();
+    // 匯出圖卡取用的寬版不顯示在畫面上，但名稱要在
+    await expect(page.locator("#streetlab-after-svg [data-name-label]")).toHaveCount(5);
+    await expect(page.locator("#streetlab-after-svg")).toBeHidden();
   });
 
   test("超出路權時標示超出的公尺數", async ({ page }) => {
     await gotoApp(page, "/?w=12&s=sw:2.5,ml:3.5,ml:3.5,ml:3.5,sw:2.5");
-    const svg = page.locator("#streetlab-main-svg");
+    const svg = mainDiagram(page);
     await expect(svg.getByText("超出路權 3.50 m")).toBeVisible();
     await expect(svg).toHaveAttribute("aria-label", /超出路權 3\.50 公尺/);
   });
@@ -124,10 +156,13 @@ test.describe("方向與新元件", () => {
   test("指定行車方向會寫進網址並改變單向最大值", async ({ page }) => {
     await gotoApp(page, "/?w=20&s=ml:3,ml:3");
     await expect(page.getByText("單向最大（PPHPD）1,100")).toBeVisible();
+    await openCard(page, 1);
     await page.getByRole("combobox", { name: "第 1 段 汽機車車道 行車方向" }).selectOption("up");
     await expectSegments(page, ["ml:3:u", "ml:3"]);
     await expect(page.getByText("單向最大（PPHPD）2,200")).toBeVisible();
     await page.reload();
+    await expect(editor(page)).toBeVisible();
+    await openCard(page, 1);
     await expect(
       page.getByRole("combobox", { name: "第 1 段 汽機車車道 行車方向" }),
     ).toHaveValue("up");
@@ -154,6 +189,27 @@ test.describe("方向與新元件", () => {
     await page.mouse.up();
     await expectSegments(page, ["bf:0.75", "ml:3", "sw:2.5", "cz:2"]);
     await expect(editor(page).locator("[data-drop-edge]")).toHaveCount(0);
+  });
+});
+
+test.describe("手機卡片", () => {
+  test("只有選取的卡片展開，十段的清單不超過兩個螢幕高", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "桌機的卡片一律展開");
+    await gotoApp(page, "/?w=20&s=sw:2.5,bp:1.5,bf:0.75,cz:2,ml:3,ri:2,ml:3,bp:1.5,bf:0.75,sw:3");
+    await openCard(page, 5);
+    await expect(editor(page).locator("[aria-expanded=true][aria-controls^=segment-more]")).toHaveCount(1);
+    await expect(removeButtons(page).nth(4)).toBeVisible();
+    await expect(removeButtons(page).nth(0)).toBeHidden();
+    const listHeight = await editor(page)
+      .locator("[data-segment-id]")
+      .evaluateAll(
+        (els) =>
+          els.at(-1)!.getBoundingClientRect().bottom - els[0]!.getBoundingClientRect().top,
+      );
+    expect(listHeight).toBeLessThan(800);
+
+    await moreButton(page, 5).click();
+    await expect(removeButtons(page).nth(4)).toBeHidden();
   });
 });
 

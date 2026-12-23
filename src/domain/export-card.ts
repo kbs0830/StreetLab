@@ -85,6 +85,7 @@ function stripEditorState(svg: SVGSVGElement): void {
     node.removeAttribute("data-sel");
   }
   svg.setAttribute("role", "img");
+  svg.removeAttribute("class");
 }
 
 /**

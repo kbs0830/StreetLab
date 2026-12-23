@@ -19,3 +19,18 @@ export function staggerLabels(boxes: readonly LabelBox[], maxLevels: number): (n
     return level;
   });
 }
+
+/**
+ * 元件名稱在剖面圖上的寫法：全名橫排 → 簡稱橫排 → 簡稱直排（一字一行）。
+ * 中文字寬等於字級；連一個字都放不下時回空陣列。
+ */
+export function fitSegmentName(
+  name: { zh: string; shortZh: string },
+  widthPx: number,
+  fontSize: number,
+): string[] {
+  const room = widthPx - LABEL_GAP;
+  if (name.zh.length * fontSize <= room) return [name.zh];
+  if (name.shortZh.length * fontSize <= room) return [name.shortZh];
+  return widthPx >= fontSize ? [...name.shortZh] : [];
+}

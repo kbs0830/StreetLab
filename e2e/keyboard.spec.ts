@@ -4,6 +4,7 @@ import {
   expectSegments,
   focusedControl,
   gotoApp,
+  openCard,
   removeButtons,
   tabTo,
 } from "./helpers";
@@ -32,6 +33,7 @@ test.describe("純鍵盤操作", () => {
   test("連續右移、左移時焦點跟著同一段走", async ({ page }) => {
     await gotoApp(page, URL_MIXED);
     // 第 2 段（寬 3.50 的車道）
+    await openCard(page, 2, { keyboard: true });
     const right = editor(page).getByRole("button", { name: "將 汽機車車道 右移" }).first();
     await tabTo(page, right);
     const start = await focusedControl(page);
@@ -91,6 +93,7 @@ test.describe("純鍵盤操作", () => {
 
   test("刪除中間段後焦點移到下一段的刪除鈕", async ({ page }) => {
     await gotoApp(page, URL_MIXED);
+    await openCard(page, 2, { keyboard: true });
     await tabTo(page, removeButtons(page).nth(1));
     await page.keyboard.press("Enter");
 
@@ -106,6 +109,7 @@ test.describe("純鍵盤操作", () => {
 
   test("刪除最後一段後焦點移到前一段的刪除鈕", async ({ page }) => {
     await gotoApp(page, URL_MIXED);
+    await openCard(page, 5, { keyboard: true });
     await tabTo(page, removeButtons(page).nth(4));
     await page.keyboard.press("Space");
 
@@ -115,6 +119,7 @@ test.describe("純鍵盤操作", () => {
 
   test("刪到只剩一段時焦點仍留在該段卡片內", async ({ page }) => {
     await gotoApp(page, "/?w=20&s=sw:2.5,bf:0.75");
+    await openCard(page, 1, { keyboard: true });
     await tabTo(page, removeButtons(page).first());
     await page.keyboard.press("Enter");
 
