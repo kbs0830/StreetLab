@@ -1,12 +1,19 @@
 import { SEGMENT_CATALOG } from "./catalog";
-import type { ModeGroup, SegmentKind, StreetMetrics, StreetSegment } from "./types";
+import { flipDirection } from "./direction";
+import type {
+  LaneDirection,
+  ModeGroup,
+  SegmentKind,
+  StreetMetrics,
+  StreetSegment,
+} from "./types";
 
 export interface ModeEfficiencyRow {
   group: ModeGroup;
   label: string;
   widthM: number;
   widthSharePct: number;
-  capacityPphpd: number;
+  capacityPph: number;
   capacitySharePct: number;
 }
 
@@ -51,7 +58,7 @@ export function computeModeEfficiency(
   }
 
   const totalWidth = Math.max(metrics.usedWidthM, 0.01);
-  const totalCap = Math.max(metrics.capacityPphpd.total, 1);
+  const totalCap = Math.max(metrics.capacityPph.total, 1);
 
   const labels: Record<ModeGroup, string> = {
     pedestrian: "行人空間",
@@ -65,8 +72,8 @@ export function computeModeEfficiency(
     label: labels[group],
     widthM: round2(widths[group]),
     widthSharePct: round1((widths[group] / totalWidth) * 100),
-    capacityPphpd: metrics.capacityPphpd[group],
-    capacitySharePct: round1((metrics.capacityPphpd[group] / totalCap) * 100),
+    capacityPph: metrics.capacityPph[group],
+    capacitySharePct: round1((metrics.capacityPph[group] / totalCap) * 100),
   }));
 }
 
@@ -77,18 +84,11 @@ export function compareMetrics(
   before: StreetMetrics,
   after: StreetMetrics,
 ): ComparisonDelta {
-  const capacityDelta = after.capacityPphpd.total - before.capacityPphpd.total;
+  const capacityDelta = after.capacityPph.total - before.capacityPph.total;
   const capacityPct =
-    before.capacityPphpd.total > 0
-      ? round1((capacityDelta / before.capacityPphpd.total) * 100)
+    before.capacityPph.total > 0
+      ? round1((capacityDelta / before.capacityPph.total) * 100)
       : null;
-
-  const beforeWarn = before.diagnostics.filter(
-    (d) => d.severity === "error" || d.severity === "warn",
-  ).length;
-  const afterWarn = after.diagnostics.filter(
-    (d) => d.severity === "error" || d.severity === "warn",
-  ).length;
 
   return {
     capacityDelta,
@@ -106,7 +106,7 @@ export function compareMetrics(
               100,
           )
         : null,
-    warningCountDelta: afterWarn - beforeWarn,
+    warningCountDelta: warningCount(after) - warningCount(before),
   };
 }
 
@@ -123,7 +123,8 @@ function signed(value: number): string {
 }
 
 function warningCount(metrics: StreetMetrics): number {
-  return metrics.diagnostics.filter((d) => d.severity !== "info").length;
+  return metrics.diagnostics.filter((d) => d.severity === "error" || d.severity === "warn")
+    .length;
 }
 
 /** 前後對照的四個重點數字；畫面與 PNG 圖卡共用同一份文字 */
@@ -136,7 +137,7 @@ export function buildDeltaTiles(before: StreetMetrics, after: StreetMetrics): De
       : after.physicalSidewalkWidthM > 0
         ? `原本沒有 · ${sidewalkRange}`
         : "原本沒有，目前也沒有";
-  const capacityRange = `${before.capacityPphpd.total.toLocaleString("en-US")} → ${after.capacityPphpd.total.toLocaleString("en-US")}`;
+  const capacityRange = `${before.capacityPph.total.toLocaleString("en-US")} → ${after.capacityPph.total.toLocaleString("en-US")}`;
 
   return [
     {
@@ -231,6 +232,19 @@ export function resizeSegment(
   });
 }
 
+/** 指定行車方向；null 代表改回依位置自動判斷 */
+export function setSegmentDirection(
+  segments: readonly StreetSegment[],
+  id: string,
+  direction: LaneDirection | null,
+): StreetSegment[] {
+  return segments.map((seg) => {
+    if (seg.id !== id) return seg;
+    const { direction: _previous, ...rest } = seg;
+    return direction ? { ...rest, direction } : rest;
+  });
+}
+
 /**
  * 移動元件順序（供拖曳與鍵盤左右移共用）
  */
@@ -277,12 +291,11 @@ export function mirrorLeftHalf(segments: readonly StreetSegment[]): StreetSegmen
     segments.length % 2 === 1 && center?.kind === "refuge-island";
   const leftCount = keepCenter ? centerIdx : Math.ceil(segments.length / 2);
   const left = segments.slice(0, leftCount);
-  const right = left.toReversed();
+  // 鏡像到對面後，指定過的行車方向也要反過來
+  const right = left
+    .toReversed()
+    .map((seg) => (seg.direction ? { ...seg, direction: flipDirection(seg.direction) } : seg));
 
   const combined = keepCenter && center ? [...left, center, ...right] : [...left, ...right];
-  return combined.slice(0, 24).map((seg, i) => ({
-    id: `m${i + 1}`,
-    kind: seg.kind,
-    widthM: seg.widthM,
-  }));
+  return combined.slice(0, 24).map((seg, i) => ({ ...seg, id: `m${i + 1}` }));
 }

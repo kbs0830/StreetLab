@@ -51,7 +51,8 @@ src/
   domain/         # 純運輸學與法規核心（零 React 依賴，必寫 Vitest 單元測試）
     types.ts      # 斷面與元件 Zod schema + 型別
     catalog.ts    # 各街道元件預設寬度、最小／最大寬度、運量參數與出處標記
-    metrics.ts    # PPHPD 運量、Pedestrian LOS、穿越秒數、法規／安全診斷
+    metrics.ts    # 運量、分側 LOS、穿越秒數
+    diagnostics.ts, rules.ts  # 診斷與規則出處
     presets.ts    # 台灣（高雄 20m／15m 通學路／30m 輕軌）與日本／荷蘭對照模板
     url-codec.ts  # 精簡可分享的 URL 編解碼器
   components/     # UI 元件（SVG 斷面圖、積木編輯器、指標面板、Before/After 對照）

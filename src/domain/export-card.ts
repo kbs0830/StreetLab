@@ -1,24 +1,73 @@
 import { buildDeltaTiles } from "./compare";
+import { DISCLAIMER } from "./disclaimer";
 import { fitText } from "./fit-text";
 import type { StreetDesign, StreetMetrics } from "./types";
 
-const LIGHT_SVG_VARS: Record<string, string> = {
-  "var(--svg-bg)": "#fafaf8",
-  "var(--svg-ink)": "#1a1a1a",
-  "var(--svg-muted)": "#6b6b6b",
-  "var(--svg-grid)": "#d8d4cc",
-  "var(--svg-bldg)": "#ece8e0",
-  "var(--svg-accent)": "#2d5a8e",
-  "var(--svg-sidewalk)": "#e7e3da",
-  "var(--svg-marked)": "#d9ead3",
-  "var(--svg-arcade)": "#e2ddd2",
-  "var(--svg-green)": "#cfe2c7",
-  "var(--svg-bike)": "#dce8f4",
-  "var(--svg-bus)": "#d0e1f2",
-  "var(--svg-lrt)": "#d7e7e0",
-  "var(--svg-curb)": "#dad6ce",
-  "var(--svg-road)": "#c8c5be",
+export type CardTheme = "light" | "dark";
+
+/** 與 globals.css 的 --svg-* 同步 */
+const SVG_PALETTES: Record<CardTheme, Record<string, string>> = {
+  light: {
+    "var(--svg-bg)": "#fafaf8",
+    "var(--svg-ink)": "#1a1a1a",
+    "var(--svg-muted)": "#6b6b6b",
+    "var(--svg-grid)": "#d8d4cc",
+    "var(--svg-bldg)": "#ece8e0",
+    "var(--svg-accent)": "#2d5a8e",
+    "var(--svg-sidewalk)": "#e7e3da",
+    "var(--svg-marked)": "#d9ead3",
+    "var(--svg-arcade)": "#e2ddd2",
+    "var(--svg-green)": "#cfe2c7",
+    "var(--svg-bike)": "#dce8f4",
+    "var(--svg-bus)": "#d0e1f2",
+    "var(--svg-lrt)": "#d7e7e0",
+    "var(--svg-curb)": "#dad6ce",
+    "var(--svg-road)": "#c8c5be",
+    "var(--svg-warn)": "#9a3412",
+  },
+  dark: {
+    "var(--svg-bg)": "#141310",
+    "var(--svg-ink)": "#eceae4",
+    "var(--svg-muted)": "#9c9990",
+    "var(--svg-grid)": "#302d27",
+    "var(--svg-bldg)": "#1f1d18",
+    "var(--svg-accent)": "#6295cc",
+    "var(--svg-sidewalk)": "#292620",
+    "var(--svg-marked)": "#1e3222",
+    "var(--svg-arcade)": "#25221c",
+    "var(--svg-green)": "#203424",
+    "var(--svg-bike)": "#1b2d40",
+    "var(--svg-bus)": "#1a2b3d",
+    "var(--svg-lrt)": "#19312a",
+    "var(--svg-curb)": "#2a2823",
+    "var(--svg-road)": "#22211d",
+    "var(--svg-warn)": "#fbbf24",
+  },
 };
+
+/** 圖卡本身（斷面圖以外）的顏色，與 globals.css 的 --bg 等同步 */
+const CARD_PALETTES = {
+  light: {
+    bg: "#fafaf8",
+    surface: "#f0ede8",
+    text: "#1a1a1a",
+    muted: "#5f5f5a",
+    border: "#e5e2dc",
+    accent: "#2d5a8e",
+    warn: "#9a3412",
+  },
+  dark: {
+    bg: "#0f0f0d",
+    surface: "#1a1916",
+    text: "#eceae4",
+    muted: "#a6a39a",
+    border: "#2d2b26",
+    accent: "#6295cc",
+    warn: "#fbbf24",
+  },
+} as const satisfies Record<CardTheme, Record<string, string>>;
+
+type CardPalette = (typeof CARD_PALETTES)[CardTheme];
 
 /** 選取中元件標了 data-sel 的節點，匯出時還原成未選取的樣子 */
 const UNSELECTED_ATTRS: Record<string, Record<string, string>> = {
@@ -27,35 +76,39 @@ const UNSELECTED_ATTRS: Record<string, Record<string, string>> = {
   label: { fill: "var(--svg-ink)", "font-weight": "400" },
 };
 
-function stripSelection(svg: SVGSVGElement): void {
+/** 拿掉只有在編輯畫面才有意義的東西：選取標示與透明按鈕 */
+function stripEditorState(svg: SVGSVGElement): void {
+  for (const node of svg.querySelectorAll("[data-export-ignore]")) node.remove();
   for (const node of svg.querySelectorAll("[data-sel]")) {
-    const attrs = UNSELECTED_ATTRS[node.getAttribute("data-sel") ?? ""];
-    if (!attrs) {
-      node.remove();
-      continue;
-    }
+    const attrs = UNSELECTED_ATTRS[node.getAttribute("data-sel") ?? ""] ?? {};
     for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+    node.removeAttribute("data-sel");
   }
+  svg.setAttribute("role", "img");
 }
 
 /**
- * 將頁面中的 SVG 轉成獨立可攜式 SVG 字串（移除選取標示、把 CSS 變數替換為具體淺色工程圖色票）
+ * 將頁面中的 SVG 轉成獨立可攜式 SVG 字串（移除編輯狀態、把 CSS 變數替換為指定配色的色碼）
  */
-function buildStandaloneSvg(svgEl: SVGSVGElement): string {
+function buildStandaloneSvg(svgEl: SVGSVGElement, theme: CardTheme): string {
   const clone = svgEl.cloneNode(true) as SVGSVGElement;
-  stripSelection(clone);
+  stripEditorState(clone);
   clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
   clone.setAttribute("width", String(svgEl.viewBox.baseVal.width));
   clone.setAttribute("height", String(svgEl.viewBox.baseVal.height));
   let markup = new XMLSerializer().serializeToString(clone);
-  for (const [token, hex] of Object.entries(LIGHT_SVG_VARS)) {
+  for (const [token, hex] of Object.entries(SVG_PALETTES[theme])) {
     markup = markup.replaceAll(token, hex);
   }
   return markup;
 }
 
-export function downloadSvgFile(svgEl: SVGSVGElement, filename: string): void {
-  const svgStr = buildStandaloneSvg(svgEl);
+export function downloadSvgFile(
+  svgEl: SVGSVGElement,
+  filename: string,
+  theme: CardTheme,
+): void {
+  const svgStr = buildStandaloneSvg(svgEl, theme);
   const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -65,8 +118,10 @@ export function downloadSvgFile(svgEl: SVGSVGElement, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
-async function loadSvgImage(svgEl: SVGSVGElement): Promise<HTMLImageElement> {
-  const blob = new Blob([buildStandaloneSvg(svgEl)], { type: "image/svg+xml;charset=utf-8" });
+async function loadSvgImage(svgEl: SVGSVGElement, theme: CardTheme): Promise<HTMLImageElement> {
+  const blob = new Blob([buildStandaloneSvg(svgEl, theme)], {
+    type: "image/svg+xml;charset=utf-8",
+  });
   const url = URL.createObjectURL(blob);
   try {
     const img = new Image();
@@ -86,7 +141,7 @@ const INNER_W = W - 112;
 const SANS = "system-ui, -apple-system, sans-serif";
 const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
-function createCard(height: number) {
+function createCard(height: number, colors: CardPalette) {
   const scale = 2;
   const canvas = document.createElement("canvas");
   canvas.width = W * scale;
@@ -97,13 +152,13 @@ function createCard(height: number) {
   ctx.scale(scale, scale);
 
   // Background paper
-  ctx.fillStyle = "#fafaf8";
+  ctx.fillStyle = colors.bg;
   ctx.fillRect(0, 0, W, height);
-  ctx.strokeStyle = "#e5e2dc";
+  ctx.strokeStyle = colors.border;
   ctx.lineWidth = 2;
   ctx.strokeRect(20, 20, W - 40, height - 40);
 
-  ctx.fillStyle = "#6b6b6b";
+  ctx.fillStyle = colors.muted;
   ctx.font = `500 14px ${MONO}`;
   ctx.fillText("STREETLAB · 台灣人本街道斷面實驗室", 56, 68);
 
@@ -113,6 +168,7 @@ function createCard(height: number) {
 /** 長名稱自動縮小並換行；lineY 依行數給各行基線 */
 function drawFitted(
   ctx: CanvasRenderingContext2D,
+  colors: CardPalette,
   text: string,
   sizes: readonly number[],
   lineY: (lines: number) => number[],
@@ -121,7 +177,7 @@ function drawFitted(
     ctx.font = `600 ${px}px ${SANS}`;
     return ctx.measureText(value).width;
   });
-  ctx.fillStyle = "#1a1a1a";
+  ctx.fillStyle = colors.text;
   ctx.font = `600 ${size}px ${SANS}`;
   const ys = lineY(lines.length);
   lines.forEach((line, i) => ctx.fillText(line, 56, ys[i]!));
@@ -136,6 +192,7 @@ interface CardBox {
 
 function drawBoxes(
   ctx: CanvasRenderingContext2D,
+  colors: CardPalette,
   boxes: readonly CardBox[],
   top: number,
 ): void {
@@ -145,13 +202,13 @@ function drawBoxes(
 
   boxes.forEach((box, idx) => {
     const bx = 56 + idx * (width + gap);
-    ctx.fillStyle = "#f0ede8";
+    ctx.fillStyle = colors.surface;
     ctx.fillRect(bx, top, width, height);
-    ctx.strokeStyle = "#e5e2dc";
+    ctx.strokeStyle = colors.border;
     ctx.lineWidth = 1;
     ctx.strokeRect(bx, top, width, height);
 
-    ctx.fillStyle = "#6b6b6b";
+    ctx.fillStyle = colors.muted;
     ctx.font = `400 13px ${SANS}`;
     ctx.fillText(box.label, bx + 18, top + 30, width - 36);
 
@@ -160,26 +217,33 @@ function drawBoxes(
     ctx.fillText(box.value, bx + 18, top + 64, width - 36);
 
     if (box.detail) {
-      ctx.fillStyle = "#6b6b6b";
+      ctx.fillStyle = colors.muted;
       ctx.font = `400 13px ${MONO}`;
       ctx.fillText(box.detail, bx + 18, top + 92, width - 36);
     }
   });
 }
 
+interface CardOptions {
+  filename: string;
+  theme: CardTheme;
+  /** 進階參數被改過時，圖卡要註明數字不是預設條件算的 */
+  customParams: boolean;
+}
+
 function saveCard(
   canvas: HTMLCanvasElement,
   ctx: CanvasRenderingContext2D,
   footerY: number,
-  filename: string,
+  { filename, theme, customParams }: CardOptions,
 ): void {
-  ctx.fillStyle = "#6b6b6b";
+  ctx.fillStyle = CARD_PALETTES[theme].muted;
   ctx.font = `400 12px ${MONO}`;
-  ctx.fillText(
-    "運人量為模型估算；LOS 門檻：2022 年臺灣公路容量手冊表 19.5。出處詳見 github.com/kbs0830/StreetLab（docs/MODEL.md） · PINGWEI LI",
-    56,
-    footerY,
-  );
+  const lines = [
+    `${customParams ? "使用自訂模型參數。" : ""}運人量為模型估算；LOS 門檻：2022 年臺灣公路容量手冊表 19.5。出處詳見 github.com/kbs0830/StreetLab（docs/MODEL.md） · PINGWEI LI`,
+    DISCLAIMER,
+  ];
+  lines.forEach((line, i) => ctx.fillText(line, 56, footerY + i * 17, INNER_W));
 
   const a = document.createElement("a");
   a.href = canvas.toDataURL("image/png");
@@ -187,101 +251,113 @@ function saveCard(
   a.click();
 }
 
-/**
- * 在瀏覽器端將斷面 SVG 與關鍵運輸指標合成 2× 高解析 PNG 分享圖卡
- */
-export async function downloadPngShareCard(
-  svgEl: SVGSVGElement,
-  design: StreetDesign,
-  metrics: StreetMetrics,
-  filename: string,
-): Promise<void> {
-  const img = await loadSvgImage(svgEl);
-  const { canvas, ctx } = createCard(630);
-
-  drawFitted(ctx, `${design.name}（${design.rowWidthM} m）`, [30, 26, 22, 18], (lines) =>
-    lines === 1 ? [112] : [100, 128],
-  );
-
-  // Cross-section SVG
-  ctx.drawImage(img, 56, 144, INNER_W, 299);
-
-  drawBoxes(
-    ctx,
-    [
-      {
-        label: "估算運人量（雙向合計）",
-        value: `${metrics.capacityPphpd.total.toLocaleString("en-US")} 人／時`,
-        color: "#2d5a8e",
-      },
-      {
-        label: "高齡者過街秒數（0.8 m/s）",
-        value: `${metrics.crossingTimeSeniorS} 秒（${metrics.maxContinuousCrossingM} m）`,
-        color: "#1a1a1a",
-      },
-      {
-        label: "實體人行道／服務水準",
-        value: `${metrics.physicalSidewalkWidthM.toFixed(2)} m · LOS ${metrics.pedestrianLos}`,
-        color: "#1a1a1a",
-      },
-    ],
-    468,
-  );
-
-  saveCard(canvas, ctx, 588, filename);
-}
-
-interface CompareSide {
+interface CardSide {
   svgEl: SVGSVGElement;
   design: StreetDesign;
   metrics: StreetMetrics;
 }
 
+/**
+ * 在瀏覽器端將斷面 SVG 與關鍵運輸指標合成 2× 高解析 PNG 分享圖卡
+ */
+export async function downloadPngShareCard(
+  { svgEl, design, metrics }: CardSide,
+  options: CardOptions,
+): Promise<void> {
+  const colors = CARD_PALETTES[options.theme];
+  const img = await loadSvgImage(svgEl, options.theme);
+  const { canvas, ctx } = createCard(630, colors);
+
+  drawFitted(ctx, colors, `${design.name}（${design.rowWidthM} m）`, [30, 26, 22, 18], (lines) =>
+    lines === 1 ? [112] : [100, 128],
+  );
+
+  // Cross-section SVG：標註錯開到第三層時圖會變高，等比縮進固定的框
+  const fit = Math.min(INNER_W / img.width, 313 / img.height);
+  const imgW = img.width * fit;
+  ctx.drawImage(img, 56 + (INNER_W - imgW) / 2, 144, imgW, img.height * fit);
+
+  drawBoxes(
+    ctx,
+    colors,
+    [
+      {
+        label: "估算運人量（雙向合計／單向最大）",
+        value: `${metrics.capacityPph.total.toLocaleString("en-US")}／${metrics.peakDirectionPphpd.toLocaleString("en-US")} 人／時`,
+        color: colors.accent,
+      },
+      {
+        label: "高齡者過街秒數（0.8 m/s）",
+        value: `${metrics.crossingTimeSeniorS} 秒（${metrics.maxContinuousCrossingM} m）`,
+        color: colors.text,
+      },
+      {
+        label: "實體人行道／服務水準（左・右）",
+        value: `${metrics.physicalSidewalkWidthM.toFixed(2)} m · LOS ${metrics.sides.left.los}・${metrics.sides.right.los}`,
+        color: colors.text,
+      },
+    ],
+    468,
+  );
+
+  saveCard(canvas, ctx, 578, options);
+}
+
 /** 前後對照版圖卡：兩張斷面上下排列，加上四個變化量 */
 export async function downloadPngCompareCard(
-  before: CompareSide,
-  after: CompareSide,
-  filename: string,
+  before: CardSide,
+  after: CardSide,
+  options: CardOptions,
 ): Promise<void> {
+  const colors = CARD_PALETTES[options.theme];
   const sides = await Promise.all(
     [
       { ...before, badge: "BEFORE" },
       { ...after, badge: "AFTER" },
-    ].map(async (side) => ({ ...side, img: await loadSvgImage(side.svgEl) })),
+    ].map(async (side) => ({ ...side, img: await loadSvgImage(side.svgEl, options.theme) })),
   );
 
-  const imgH = Math.round((INNER_W * sides[0]!.img.height) / sides[0]!.img.width);
   const nameBlockH = 66;
-  const sectionH = nameBlockH + imgH + 16;
-  const boxTop = 136 + sectionH * 2;
-  const height = boxTop + 112 + 66;
-  const { canvas, ctx } = createCard(height);
+  const { placed, bottom } = sides.reduce<{
+    placed: ((typeof sides)[number] & { top: number; imgH: number })[];
+    bottom: number;
+  }>(
+    (acc, side) => {
+      const imgH = Math.round((INNER_W * side.img.height) / side.img.width);
+      acc.placed.push({ ...side, top: acc.bottom, imgH });
+      return { placed: acc.placed, bottom: acc.bottom + nameBlockH + imgH + 16 };
+    },
+    { placed: [], bottom: 136 },
+  );
+  const height = bottom + 112 + 76;
+  const { canvas, ctx } = createCard(height, colors);
 
-  ctx.fillStyle = "#1a1a1a";
+  ctx.fillStyle = colors.text;
   ctx.font = `600 30px ${SANS}`;
   ctx.fillText("改善前後對照 · Before / After", 56, 112);
 
-  sides.forEach((side, idx) => {
-    const top = 136 + idx * sectionH;
+  for (const side of placed) {
     drawFitted(
       ctx,
+      colors,
       `${side.badge} · ${side.design.name}（${side.design.rowWidthM} m）`,
       [20, 18, 16],
-      (lines) => (lines === 1 ? [top + 48] : [top + 28, top + 52]),
+      (lines) => (lines === 1 ? [side.top + 48] : [side.top + 28, side.top + 52]),
     );
-    ctx.drawImage(side.img, 56, top + nameBlockH, INNER_W, imgH);
-  });
+    ctx.drawImage(side.img, 56, side.top + nameBlockH, INNER_W, side.imgH);
+  }
 
   drawBoxes(
     ctx,
+    colors,
     buildDeltaTiles(before.metrics, after.metrics).map((tile) => ({
       label: tile.label,
       value: tile.value,
       detail: tile.detail,
-      color: tile.improved ? "#2d5a8e" : "#9a3412",
+      color: tile.improved ? colors.accent : colors.warn,
     })),
-    boxTop,
+    bottom,
   );
 
-  saveCard(canvas, ctx, height - 34, filename);
+  saveCard(canvas, ctx, height - 48, options);
 }

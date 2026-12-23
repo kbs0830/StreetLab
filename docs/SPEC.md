@@ -14,11 +14,11 @@ StreetLab 是一個面向台灣都市街道的**互動式路權分配與人本�
 
 ### 包含（v0.1）
 - 路權寬度選擇（12m / 15m / 20m / 30m / 自訂 8–40m，步進 `0.25m` 或 `0.5m`）
-- 11 種台灣在地化街道元件：
+- 14 種台灣在地化街道元件：
   - 行人：`sidewalk`（實體人行道）、`marked-sidewalk`（標線型人行道）、`arcade`（騎樓）、`buffer`（設施／植栽帶）、`refuge-island`（中央庇護島）
   - 慢車：`bike-lane-protected`（實體分隔自行車道）、`bike-lane-painted`（標線自行車道）
   - 大眾運輸：`bus-lane`（公車專用道）、`lrt-lane`（輕軌路權）
-  - 機動車與路側：`motor-lane`（汽機車車道）、`curb-zone`（停車格／臨停卸貨避車彎）
+  - 機動車與路側：`motor-lane`（汽機車車道）、`scooter-lane`（機車道）、`left-turn-lane`（左轉專用道）、`curb-zone`（停車格／臨停卸貨避車彎）、`bus-bay`（公車停靠彎）
 - 6 組預設情境（高雄 20m 現況、高雄 20m 人本改善、15m 通學路改善、30m 高雄輕軌幹道、日本福岡 20m、荷蘭 20m）
 - 純函式計算引擎（`src/domain/metrics.ts`）＋ 完整單元測試
 - URL 編碼分享（`?w=20&s=...`）與改善前後對照模式
@@ -26,7 +26,7 @@ StreetLab 是一個面向台灣都市街道的**互動式路權分配與人本�
 - 完整鍵盤操作（取代純滑鼠拖曳，符合 WCAG 2.2 2.5.7 Dragging Movements）
 
 ### 暫不包含（留待 v0.2+）
-- 會員登入／雲端存檔（全部狀態存在 URL 與 `localStorage`）
+- 會員登入／雲端存檔（設計存在 URL；`localStorage` 只記深淺色設定，復原紀錄只留在記憶體）
 - 路口轉向微觀動畫（由姐妹專案 `SignalForge` 負責）
 - 多語完整翻譯（v0.1 先以台灣繁體中文＋英文專業術語雙標為主，預留 i18n 結構）
 
@@ -39,12 +39,12 @@ StreetLab 是一個面向台灣都市街道的**互動式路權分配與人本�
 ```
 
 - `w`：總路權寬度（公尺，範圍 `8`–`40`）
-- `s`：由左至右的元件序列，每項為 `<短代碼>:<寬度公尺>`
+- `s`：由左至右的元件序列，每項為 `<短代碼>:<寬度公尺>`，車道可再加 `:<方向>`（`u` 上行、`d` 下行、`b` 雙向共用；省略代表依位置自動判斷）
 - 匯入時全面經由 Zod schema 驗證；非法值自動退回預設模板而不崩潰。
 
 ## 4. 驗收標準（Definition of Done）
 
 1. 所有預設模板的元件寬度總和精確等於其宣告的 `rowWidthM`（單元測試保證）。
-2. 所有計算指標與警告規則在 `src/domain/metrics.test.ts` 有邊界測試覆蓋。
+2. 計算指標在 `src/domain/metrics.test.ts`、診斷規則在 `src/domain/diagnostics.test.ts` 有邊界測試覆蓋。
 3. 編輯器可在 375px 手機與 1440px 桌機流暢操作，支援鍵盤左移／右移／加減寬度／刪除。
 4. `pnpm check`（`tsc --noEmit` + `oxlint` + `vitest run`）與 `pnpm build` 零錯誤通過。

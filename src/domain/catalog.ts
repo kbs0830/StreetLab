@@ -15,6 +15,8 @@ export interface SegmentSpec {
   isPedestrianSpace: boolean;
   isPhysicalSidewalk: boolean;
   isMotorVehicleLane: boolean;
+  /** 有行車方向，運人量要分方向計算 */
+  hasDirection: boolean;
   sourceNote: string;
 }
 
@@ -33,6 +35,7 @@ export const SEGMENT_CATALOG = {
     isPedestrianSpace: true,
     isPhysicalSidewalk: true,
     isMotorVehicleLane: false,
+    hasDirection: false,
     sourceNote: "最小淨寬 1.5 m（路寬 12 m 以下 1.2 m）：《市區道路及附屬工程設計標準》第 16 條；運量為模型假設",
   },
   "marked-sidewalk": {
@@ -49,6 +52,7 @@ export const SEGMENT_CATALOG = {
     isPedestrianSpace: true,
     isPhysicalSidewalk: false,
     isMotorVehicleLane: false,
+    hasDirection: false,
     sourceNote: "模型假設（無實體阻隔易受占用，運能折減）",
   },
   arcade: {
@@ -65,6 +69,7 @@ export const SEGMENT_CATALOG = {
     isPedestrianSpace: true,
     isPhysicalSidewalk: false,
     isMotorVehicleLane: false,
+    hasDirection: false,
     sourceNote: "模型假設（納入台灣騎樓高低差與擺攤干擾折減）",
   },
   buffer: {
@@ -81,6 +86,7 @@ export const SEGMENT_CATALOG = {
     isPedestrianSpace: false,
     isPhysicalSidewalk: false,
     isMotorVehicleLane: false,
+    hasDirection: false,
     sourceNote: "容納路燈、電箱與行道樹，釋放人行道連續淨寬",
   },
   "refuge-island": {
@@ -97,6 +103,7 @@ export const SEGMENT_CATALOG = {
     isPedestrianSpace: false,
     isPhysicalSidewalk: false,
     isMotorVehicleLane: false,
+    hasDirection: false,
     sourceNote: "寬度以 1.5 m 以上為宜：《市區道路及附屬工程設計規範》15.2.5",
   },
   "bike-lane-protected": {
@@ -113,6 +120,7 @@ export const SEGMENT_CATALOG = {
     isPedestrianSpace: false,
     isPhysicalSidewalk: false,
     isMotorVehicleLane: false,
+    hasDirection: true,
     sourceNote: "寬度下限 1.2 m：設計標準第 11 條；單向運量為模型假設（查無一手出處）",
   },
   "bike-lane-painted": {
@@ -129,6 +137,7 @@ export const SEGMENT_CATALOG = {
     isPedestrianSpace: false,
     isPhysicalSidewalk: false,
     isMotorVehicleLane: false,
+    hasDirection: true,
     sourceNote: "模型假設（易受違停與車門開啟干擾，有效容量折減）",
   },
   "bus-lane": {
@@ -145,6 +154,7 @@ export const SEGMENT_CATALOG = {
     isPedestrianSpace: false,
     isPhysicalSidewalk: false,
     isMotorVehicleLane: true,
+    hasDirection: true,
     sourceNote: "最小寬 3.0 m：設計標準第 11 條；運量為模型假設，落在 NACTO 專用大眾運輸道 4,000–8,000 之內（次級來源）",
   },
   "lrt-lane": {
@@ -161,6 +171,7 @@ export const SEGMENT_CATALOG = {
     isPedestrianSpace: false,
     isPhysicalSidewalk: false,
     isMotorVehicleLane: false,
+    hasDirection: true,
     sourceNote: "高雄輕軌現況：每列滿載 250 人 × 尖峰每小時 6 班（高雄市捷運局）；是現行班表值，不是路權的最大潛力",
   },
   "motor-lane": {
@@ -177,7 +188,44 @@ export const SEGMENT_CATALOG = {
     isPedestrianSpace: false,
     isPhysicalSidewalk: false,
     isMotorVehicleLane: true,
+    hasDirection: true,
     sourceNote: "最小寬依道路等級：主要／次要 3.0 m、服務道路 2.8 m（設計標準第 11 條）；運量為模型假設，落在 NACTO 600–1,600 之內（次級來源）",
+  },
+  "scooter-lane": {
+    kind: "scooter-lane",
+    code: "sc",
+    zh: "機車道",
+    en: "Scooter Lane",
+    group: "motor",
+    defaultWidthM: 2.0,
+    minWidthM: 1.5,
+    maxWidthM: 4.0,
+    stepM: 0.25,
+    basePphpd: 5411,
+    isPedestrianSpace: false,
+    isPhysicalSidewalk: false,
+    isMotorVehicleLane: true,
+    hasDirection: true,
+    sourceNote:
+      "2.0 m 寬的值，隨寬度變動：《2022 年臺灣公路容量手冊》式 18.1 的飽和流率 × 綠燈占比 0.45（模型假設）× 每車 1.27 人（交通部 113 年調查）；是道路塞滿機車時的上限。最小寬 1.5 m：設計標準第 11 條",
+  },
+  "left-turn-lane": {
+    kind: "left-turn-lane",
+    code: "lt",
+    zh: "左轉專用道",
+    en: "Left-Turn Lane",
+    group: "motor",
+    defaultWidthM: 3.0,
+    minWidthM: 2.75,
+    maxWidthM: 3.5,
+    stepM: 0.25,
+    basePphpd: 0,
+    isPedestrianSpace: false,
+    isPhysicalSidewalk: false,
+    isMotorVehicleLane: true,
+    hasDirection: false,
+    sourceNote:
+      "最小寬 2.7 m：設計標準第 13 條；只供路口轉向停等，不計入路段運量（模型假設）。是否「偏心」要看對向左轉道有沒有對齊，斷面圖看不出來",
   },
   "curb-zone": {
     kind: "curb-zone",
@@ -193,10 +241,29 @@ export const SEGMENT_CATALOG = {
     isPedestrianSpace: false,
     isPhysicalSidewalk: false,
     isMotorVehicleLane: false,
+    hasDirection: false,
     sourceNote: "整合路邊停車與外送／貨車臨停，減少車道遭違停佔用",
+  },
+  "bus-bay": {
+    kind: "bus-bay",
+    code: "bb",
+    zh: "公車停靠彎",
+    en: "Bus Bay",
+    group: "buffer",
+    defaultWidthM: 3.0,
+    minWidthM: 3.0,
+    maxWidthM: 3.5,
+    stepM: 0.25,
+    basePphpd: 0,
+    isPedestrianSpace: false,
+    isPhysicalSidewalk: false,
+    isMotorVehicleLane: false,
+    hasDirection: false,
+    sourceNote: "停靠區寬度最小 3.0 m：《市區道路及附屬工程設計規範》10.1.1",
   },
 } as const satisfies Record<SegmentKind, SegmentSpec>;
 
-export const CODE_TO_KIND: Record<string, SegmentKind> = Object.fromEntries(
+/** 代碼來自網址，用 Map 才不會查到 constructor 這類物件內建屬性 */
+export const CODE_TO_KIND: ReadonlyMap<string, SegmentKind> = new Map(
   Object.values(SEGMENT_CATALOG).map((spec) => [spec.code, spec.kind]),
 );

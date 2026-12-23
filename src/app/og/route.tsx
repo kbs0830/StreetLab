@@ -16,7 +16,10 @@ const FILL: Record<SegmentKind, string> = {
   "bus-lane": "#d0e1f2",
   "lrt-lane": "#d7e7e0",
   "motor-lane": "#c8c5be",
+  "scooter-lane": "#c8c5be",
+  "left-turn-lane": "#c8c5be",
   "curb-zone": "#dad6ce",
+  "bus-bay": "#d0e1f2",
 };
 
 const BAR_W = 1040;
@@ -35,7 +38,7 @@ export function GET(request: Request): Response {
   const used = design.segments.reduce((sum, seg) => sum + seg.widthM, 0);
   const pxPerM = BAR_W / Math.max(design.rowWidthM, used);
   const stats = [
-    ["TWO-WAY CAPACITY", `${metrics.capacityPphpd.total.toLocaleString("en-US")} people/h`],
+    ["TWO-WAY CAPACITY", `${metrics.capacityPph.total.toLocaleString("en-US")} people/h`],
     ["SENIOR CROSSING", `${metrics.crossingTimeSeniorS} s (${metrics.maxContinuousCrossingM} m)`],
     ["PHYSICAL SIDEWALK", `${metrics.physicalSidewalkWidthM} m · LOS ${metrics.pedestrianLos}`],
   ];
