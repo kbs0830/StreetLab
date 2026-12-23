@@ -1,7 +1,7 @@
 "use client";
 
 import { parseAsString, useQueryStates } from "nuqs";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
 import { CUSTOM_BASELINE_ID, resolveBaseline } from "@/domain/baseline";
 import {
   addSegment,
@@ -9,16 +9,20 @@ import {
   moveSegment,
   removeSegment,
   resizeSegment,
+  setSegmentDirection,
   withStableIds,
 } from "@/domain/compare";
 import {
   downloadPngCompareCard,
   downloadPngShareCard,
   downloadSvgFile,
+  type CardTheme,
 } from "@/domain/export-card";
 import { evaluateStreet } from "@/domain/metrics";
+import { DEFAULT_MODEL_PARAMS, hasCustomParams, type ModelParams } from "@/domain/model-params";
 import { DEFAULT_PRESET, STREET_PRESETS } from "@/domain/presets";
-import type { SegmentKind, StreetDesign } from "@/domain/types";
+import type { RuleId } from "@/domain/rules";
+import type { LaneDirection, SegmentKind, StreetDesign } from "@/domain/types";
 import { decodeStreetParams, encodeStreetParams } from "@/domain/url-codec";
 import { AFTER_SVG_ID, BEFORE_SVG_ID, BeforeAfterPanel } from "./BeforeAfterPanel";
 import { DraftInput } from "./DraftInput";
@@ -26,6 +30,7 @@ import { MetricsDashboard } from "./MetricsDashboard";
 import { ModelReferenceModal } from "./ModelReferenceModal";
 import { SegmentEditor } from "./SegmentEditor";
 import { StreetCrossSectionSvg } from "./StreetCrossSectionSvg";
+import { readTheme, saveTheme, subscribeTheme, type ThemeChoice } from "./theme";
 
 const MAIN_SVG_ID = "streetlab-main-svg";
 
@@ -38,6 +43,22 @@ const queryParsers = {
   bs: parseAsString,
   bn: parseAsString,
 };
+
+const HISTORY_LIMIT = 50;
+
+interface Snapshot {
+  design: StreetDesign;
+  selectedId: string | null;
+}
+
+/** 在這些欄位裡 Ctrl+Z 是瀏覽器自己的文字復原，不攔截 */
+function isTextEntry(target: EventTarget | null): boolean {
+  if (target instanceof HTMLInputElement) return target.type !== "range";
+  return (
+    target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLElement && target.isContentEditable)
+  );
+}
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
@@ -68,10 +89,16 @@ export function StreetLabApp() {
   const [selectedId, setSelectedId] = useState<string | null>(
     () => design.segments[0]?.id ?? null,
   );
-  const [peakPedFlowPph, setPeakPedFlowPph] = useState(600);
+  const [history, setHistory] = useState<{ past: Snapshot[]; future: Snapshot[] }>({
+    past: [],
+    future: [],
+  });
+  const [modelParams, setModelParams] = useState<ModelParams>(DEFAULT_MODEL_PARAMS);
   const [modelOpen, setModelOpen] = useState(false);
+  const [focusedRule, setFocusedRule] = useState<RuleId | null>(null);
+  const [cardTheme, setCardTheme] = useState<CardTheme>("light");
   const [statusMsg, setStatusMsg] = useState("");
-  const [theme, setTheme] = useState<"auto" | "light" | "dark">("auto");
+  const theme = useSyncExternalStore<ThemeChoice>(subscribeTheme, readTheme, () => "auto");
   const systemDark = useSyncExternalStore(
     subscribeSystemDark,
     () => window.matchMedia(DARK_QUERY).matches,
@@ -87,16 +114,58 @@ export function StreetLabApp() {
   const compareEnabled = baseline.enabled;
 
   const metrics = useMemo(
-    () => evaluateStreet(design, { peakPedFlowPph }),
-    [design, peakPedFlowPph],
+    () => evaluateStreet(design, modelParams),
+    [design, modelParams],
   );
 
   const baselineMetrics = useMemo(
-    () => evaluateStreet(baseline.design, { peakPedFlowPph }),
-    [baseline.design, peakPedFlowPph],
+    () => evaluateStreet(baseline.design, modelParams),
+    [baseline.design, modelParams],
   );
 
   function commitDesign(next: StreetDesign) {
+    setHistory(({ past }) => ({
+      past: [...past, { design, selectedId }].slice(-HISTORY_LIMIT),
+      future: [],
+    }));
+    writeDesign(next);
+  }
+
+  function travel(direction: "undo" | "redo") {
+    const { past, future } = history;
+    const target = direction === "undo" ? past.at(-1) : future.at(-1);
+    if (!target) return;
+    const current: Snapshot = { design, selectedId };
+    setHistory(
+      direction === "undo"
+        ? { past: past.slice(0, -1), future: [...future, current] }
+        : { past: [...past, current], future: future.slice(0, -1) },
+    );
+    // 焦點所在的卡片若會消失，先移到復原鈕，免得鍵盤使用者被丟回頁首
+    const card = document.activeElement?.closest<HTMLElement>("[data-segment-id]");
+    if (card && !target.design.segments.some((seg) => seg.id === card.dataset.segmentId)) {
+      document.getElementById(`history-${direction}`)?.focus();
+    }
+    writeDesign(target.design);
+    setSelectedId(target.selectedId);
+    setStatusMsg(direction === "undo" ? "已復原上一步" : "已重做");
+  }
+
+  const onHistoryKey = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    if (isTextEntry(event.target) || modelOpen) return;
+    const key = event.key.toLowerCase();
+    if (key !== "z" && !(key === "y" && event.ctrlKey)) return;
+    event.preventDefault();
+    travel(key === "y" || event.shiftKey ? "redo" : "undo");
+  });
+  useEffect(() => {
+    const listener = (event: globalThis.KeyboardEvent) => onHistoryKey(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
+
+  function writeDesign(next: StreetDesign) {
     const encoded = encodeStreetParams(next);
     setSegmentIds(next.segments.map((seg) => seg.id));
     void setParams({ w: encoded.w, s: encoded.s, name: next.name });
@@ -130,6 +199,15 @@ export function StreetLabApp() {
 
   function handleResize(id: string, deltaM: number) {
     commitDesign({ ...design, segments: resizeSegment(design.segments, id, deltaM) });
+  }
+
+  function handleDirection(id: string, direction: LaneDirection | null) {
+    commitDesign({ ...design, segments: setSegmentDirection(design.segments, id, direction) });
+  }
+
+  function openModel(ruleId: RuleId | null = null) {
+    setFocusedRule(ruleId);
+    setModelOpen(true);
   }
 
   function handleMove(fromIndex: number, toIndex: number) {
@@ -187,14 +265,18 @@ export function StreetLabApp() {
   function handleDownloadSvg() {
     const el = document.getElementById(MAIN_SVG_ID);
     if (!(el instanceof SVGSVGElement)) return;
-    downloadSvgFile(el, `streetlab-${design.rowWidthM}m.svg`);
+    downloadSvgFile(el, `streetlab-${design.rowWidthM}m.svg`, cardTheme);
     setStatusMsg("已下載向量 SVG 斷面圖");
   }
 
   async function handleDownloadPng() {
     const el = document.getElementById(MAIN_SVG_ID);
     if (!(el instanceof SVGSVGElement)) return;
-    const filename = `streetlab-${design.rowWidthM}m.png`;
+    const options = {
+      filename: `streetlab-${design.rowWidthM}m.png`,
+      theme: cardTheme,
+      customParams: hasCustomParams(modelParams),
+    };
     try {
       const beforeEl = document.getElementById(BEFORE_SVG_ID);
       const afterEl = document.getElementById(AFTER_SVG_ID);
@@ -206,10 +288,10 @@ export function StreetLabApp() {
         await downloadPngCompareCard(
           { svgEl: beforeEl, design: baseline.design, metrics: baselineMetrics },
           { svgEl: afterEl, design, metrics },
-          filename,
+          options,
         );
       } else {
-        await downloadPngShareCard(el, design, metrics, filename);
+        await downloadPngShareCard({ svgEl: el, design, metrics }, options);
       }
       setStatusMsg("已匯出 2× 高解析 PNG 分享圖卡");
     } catch {
@@ -218,9 +300,8 @@ export function StreetLabApp() {
   }
 
   function toggleTheme() {
-    const next = isDark ? "light" : "dark";
-    setTheme(next);
-    document.documentElement.dataset.theme = next;
+    const nextDark = !isDark;
+    saveTheme(nextDark === systemDark ? "auto" : nextDark ? "dark" : "light");
   }
 
   return (
@@ -252,6 +333,25 @@ export function StreetLabApp() {
           >
             {compareEnabled ? "關閉前後對照" : "開啟前後對照"}
           </button>
+          {(["undo", "redo"] as const).map((direction) => {
+            const steps = direction === "undo" ? history.past : history.future;
+            return (
+              <button
+                key={direction}
+                id={`history-${direction}`}
+                type="button"
+                onClick={() => travel(direction)}
+                aria-disabled={steps.length === 0}
+                aria-keyshortcuts={
+                  direction === "undo" ? "Control+Z Meta+Z" : "Control+Shift+Z Meta+Shift+Z"
+                }
+                title={direction === "undo" ? "Ctrl／⌘ + Z" : "Ctrl／⌘ + Shift + Z"}
+                className="min-h-10 rounded-sm border border-(--field-border) bg-(--bg) px-3 text-xs hover:border-(--accent) aria-disabled:opacity-35"
+              >
+                {direction === "undo" ? "復原" : "重做"}
+              </button>
+            );
+          })}
           <button
             type="button"
             onClick={() => void handleCopyLink()}
@@ -259,6 +359,17 @@ export function StreetLabApp() {
           >
             複製分享連結
           </button>
+          <label className="inline-flex items-center gap-1.5 text-xs text-(--muted)">
+            <span>匯出配色</span>
+            <select
+              value={cardTheme}
+              onChange={(e) => setCardTheme(e.target.value === "dark" ? "dark" : "light")}
+              className="min-h-10 rounded-sm border border-(--field-border) bg-(--bg) px-2 text-xs text-(--text)"
+            >
+              <option value="light">淺色</option>
+              <option value="dark">深色</option>
+            </select>
+          </label>
           <button
             type="button"
             onClick={handleDownloadSvg}
@@ -406,6 +517,7 @@ export function StreetLabApp() {
         onRowWidthChange={(w) => commitDesign({ ...design, rowWidthM: w })}
         onAdd={handleAdd}
         onResize={handleResize}
+        onDirectionChange={handleDirection}
         onMove={handleMove}
         onRemove={handleRemove}
         onMirror={handleMirror}
@@ -415,9 +527,9 @@ export function StreetLabApp() {
       <MetricsDashboard
         design={design}
         metrics={metrics}
-        peakPedFlowPph={peakPedFlowPph}
-        onPeakPedFlowChange={setPeakPedFlowPph}
-        onOpenModelModal={() => setModelOpen(true)}
+        params={modelParams}
+        onParamsChange={setModelParams}
+        onOpenModel={openModel}
       />
 
       {/* Footer */}
@@ -435,14 +547,18 @@ export function StreetLabApp() {
         </p>
         <button
           type="button"
-          onClick={() => setModelOpen(true)}
+          onClick={() => openModel()}
           className="underline underline-offset-4 hover:text-(--accent)"
         >
           法規出處與模型假設
         </button>
       </footer>
 
-      <ModelReferenceModal open={modelOpen} onClose={() => setModelOpen(false)} />
+      <ModelReferenceModal
+        open={modelOpen}
+        focusedRule={focusedRule}
+        onClose={() => setModelOpen(false)}
+      />
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   moveSegment,
   removeSegment,
   resizeSegment,
+  setSegmentDirection,
   withStableIds,
 } from "./compare";
 import { evaluateStreet } from "./metrics";
@@ -85,6 +86,20 @@ describe("segment editing ops", () => {
       ["motor-lane", 3.0],
       ["sidewalk", 2.5],
     ]);
+  });
+
+  it("flips explicit directions when mirroring, and can clear them again", () => {
+    const left = [
+      { id: "a", kind: "motor-lane" as const, widthM: 3, direction: "down" as const },
+      { id: "b", kind: "motor-lane" as const, widthM: 3 },
+    ];
+    expect(mirrorLeftHalf(left).map((s) => s.direction)).toEqual(["down", "up"]);
+    expect(setSegmentDirection(left, "b", "bi")[1]?.direction).toBe("bi");
+    expect(setSegmentDirection(left, "a", null)[0]).toEqual({
+      id: "a",
+      kind: "motor-lane",
+      widthM: 3,
+    });
   });
 });
 

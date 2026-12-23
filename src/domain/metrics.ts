@@ -1,8 +1,12 @@
 import { SEGMENT_CATALOG } from "./catalog";
+import { diagnose } from "./diagnostics";
+import { resolveDirections } from "./direction";
+import { DEFAULT_MODEL_PARAMS, type ModelParams } from "./model-params";
 import type {
   CapacityBreakdown,
-  ComplianceDiagnostic,
   PedestrianLos,
+  SegmentKind,
+  SidewalkSide,
   StreetDesign,
   StreetMetrics,
   StreetSegment,
@@ -12,29 +16,40 @@ import type {
 export const ADULT_WALK_SPEED_MPS = 1.0;
 /** 同條「學童眾多地點」的值；條文沒有高齡者規定，用於高齡者屬模型假設 */
 export const SENIOR_WALK_SPEED_MPS = 0.8;
-/** 《市區道路及附屬工程設計規範》15.2.5：穿越道 15 m 以上宜設、25 m 以上應設庇護島 */
-const REFUGE_ADVISED_CROSSING_M = 15;
-const REFUGE_REQUIRED_CROSSING_M = 25;
-const DEFAULT_PEAK_PED_FLOW_PPH = 600;
-const ROUND_EPSILON = 1e-6;
+/** 實體人行道不到這個寬度，該側一律判 F（docs/MODEL.md §3） */
+const MIN_USABLE_SIDEWALK_M = 0.9;
+
+const LOS_ORDER: readonly PedestrianLos[] = ["A", "B", "C", "D", "E", "F"];
+
+/** 車輛（含消防車）開得過去、沒有實體阻隔的元件；停車與停靠彎可能停了車，不算 */
+const DRIVABLE_KINDS: ReadonlySet<SegmentKind> = new Set([
+  "motor-lane",
+  "bus-lane",
+  "scooter-lane",
+  "left-turn-lane",
+  "bike-lane-painted",
+]);
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+function sumWidth(segments: readonly StreetSegment[]): number {
+  return segments.reduce((sum, seg) => sum + seg.widthM, 0);
 }
 
 function isRoadway(segment: StreetSegment): boolean {
   return !SEGMENT_CATALOG[segment.kind].isPedestrianSpace;
 }
 
-function classifyPedestrianLos(
-  effectivePedWidthM: number,
-  physicalSidewalkWidthM: number,
-  peakPedFlowPph: number,
-): PedestrianLos {
-  // docs/MODEL.md §3：實體人行道不足 0.9 m 一律 F（標線與騎樓不算實體）
-  if (physicalSidewalkWidthM < 0.9) return "F";
-  // 每分鐘每公尺行人流率 vp = (雙向尖峰人/小時) / 60 / 有效淨寬
-  const vp = peakPedFlowPph / 60 / effectivePedWidthM;
+/** 車行空間：不是給人走的，也不是設施帶或庇護島 */
+function isVehicleSpace({ kind }: StreetSegment): boolean {
+  return (
+    !SEGMENT_CATALOG[kind].isPedestrianSpace && kind !== "buffer" && kind !== "refuge-island"
+  );
+}
+
+function classifyFlow(vp: number): PedestrianLos {
   // 《2022 年臺灣公路容量手冊》表 19.5 水平步道（商業區）
   if (vp <= 22) return "A";
   if (vp <= 29) return "B";
@@ -44,186 +59,194 @@ function classifyPedestrianLos(
   return "F";
 }
 
+function evaluateSide(
+  segments: readonly StreetSegment[],
+  flowPph: number,
+  params: ModelParams,
+): SidewalkSide {
+  const walkable = segments.filter((seg) => SEGMENT_CATALOG[seg.kind].isPedestrianSpace);
+  const widthM = sumWidth(walkable);
+  const physicalWidthM = sumWidth(
+    walkable.filter((seg) => SEGMENT_CATALOG[seg.kind].isPhysicalSidewalk),
+  );
+  const effectiveWidthM = Math.max(0, widthM - params.shyDistanceM * 2);
+  // 每分鐘每公尺行人流率 vp = 尖峰 15 分鐘流率 / 60 / 有效淨寬
+  const vp = flowPph / params.peakHourFactor / 60 / effectiveWidthM;
+  const usable = physicalWidthM >= MIN_USABLE_SIDEWALK_M && effectiveWidthM > 0;
+  return {
+    widthM: round2(widthM),
+    physicalWidthM: round2(physicalWidthM),
+    effectiveWidthM: round2(effectiveWidthM),
+    los: usable ? classifyFlow(vp) : "F",
+  };
+}
+
+/** 兩側各承擔一半需求；夾在車道中間的行人空間不屬於任何一側 */
+function evaluateSides(
+  segments: readonly StreetSegment[],
+  params: ModelParams,
+): StreetMetrics["sides"] {
+  const firstVehicle = segments.findIndex(isVehicleSpace);
+  if (firstVehicle === -1) {
+    // 整條都是行人空間（例如徒步區），兩側共用同一個寬度與全部需求
+    const shared = evaluateSide(segments, params.peakPedFlowPph, params);
+    return { left: shared, right: shared };
+  }
+  const lastVehicle = segments.findLastIndex(isVehicleSpace);
+  const half = params.peakPedFlowPph / 2;
+  return {
+    left: evaluateSide(segments.slice(0, firstVehicle), half, params),
+    right: evaluateSide(segments.slice(lastVehicle + 1), half, params),
+  };
+}
+
+function hasBusBay(segments: readonly StreetSegment[]): boolean {
+  return segments.some((seg) => seg.kind === "bus-bay");
+}
+
+/** 因公車路邊停靠而損失容量的車道：沒有停靠彎的那一側的最外側一般車道 */
+function lanesBlockedByBusStops(segments: readonly StreetSegment[]): Set<number> {
+  const first = segments.findIndex((seg) => seg.kind === "motor-lane");
+  const last = segments.findLastIndex((seg) => seg.kind === "motor-lane");
+  const blocked = new Set<number>();
+  if (first === -1) return blocked;
+  if (first === last) {
+    if (!hasBusBay(segments)) blocked.add(first);
+    return blocked;
+  }
+  if (!hasBusBay(segments.slice(0, first))) blocked.add(first);
+  if (!hasBusBay(segments.slice(last + 1))) blocked.add(last);
+  return blocked;
+}
+
+/** 交通部統計處 113 年《機車及自用小客車使用狀況調查報告》表 5：平均每次乘載人數 */
+const SCOOTER_OCCUPANCY = 1.27;
+/** 路口綠燈占週期的比例（模型假設）；一般車道的 1,100 人／小時也約略是這個比例 */
+const GREEN_RATIO = 0.45;
+
+/** 機車道單向運人量，人／小時；《2022 年臺灣公路容量手冊》式 18.1、18.2，兩側皆為標線 */
+export function scooterLanePph(widthM: number): number {
+  // 手冊的觀測範圍到 W90 = 3.4 m 為止，更寬的不外插
+  const w90 = Math.min(widthM + 0.55, 3.4);
+  const saturationVph = 6698 + 5385 / (1 + Math.exp(-(w90 - 2.522) / 0.49));
+  return Math.round(saturationVph * GREEN_RATIO * SCOOTER_OCCUPANCY);
+}
+
+function segmentCapacity(
+  segment: StreetSegment,
+  blockedByBusStop: boolean,
+  params: ModelParams,
+): number {
+  const spec = SEGMENT_CATALOG[segment.kind];
+  if (spec.isPedestrianSpace) return Math.round(spec.basePphpd * (segment.widthM / 2));
+  if (segment.kind === "bus-lane") return Math.round(params.busesPerHour * params.busLoad);
+  if (segment.kind === "scooter-lane") return scooterLanePph(segment.widthM);
+  if (segment.kind === "motor-lane") {
+    const occupancyRatio = params.carOccupancy / DEFAULT_MODEL_PARAMS.carOccupancy;
+    const remaining = blockedByBusStop ? 1 - params.busStopLossPct / 100 : 1;
+    return Math.round(spec.basePphpd * occupancyRatio * remaining);
+  }
+  return spec.basePphpd;
+}
+
+/** 取連續符合條件的元件中總寬最大的一段 */
+function longestRun(
+  segments: readonly StreetSegment[],
+  include: (segment: StreetSegment, index: number) => boolean,
+  weigh: (segment: StreetSegment) => number,
+): number {
+  let current = 0;
+  let longest = 0;
+  for (const [index, segment] of segments.entries()) {
+    current = include(segment, index) ? current + weigh(segment) : 0;
+    longest = Math.max(longest, current);
+  }
+  return longest;
+}
+
 /**
  * 評估單一街道斷面的運輸學指標與人本安全診斷。
  * 所有公式與模型假設見 docs/MODEL.md。
  */
 export function evaluateStreet(
   design: StreetDesign,
-  options?: { peakPedFlowPph?: number },
+  options?: Partial<ModelParams>,
 ): StreetMetrics {
-  const peakPedFlowPph = options?.peakPedFlowPph ?? DEFAULT_PEAK_PED_FLOW_PPH;
+  const params: ModelParams = { ...DEFAULT_MODEL_PARAMS, ...options };
+  const { segments } = design;
 
-  let usedWidthM = 0;
-  let pedestrianWidthM = 0;
-  let physicalSidewalkWidthM = 0;
-  let motorWidthM = 0;
-  let hasRefugeIsland = false;
-  let hasCurbZone = false;
-  let totalMotorLanes = 0;
-
-  let currentMotorStreak = 0;
-  let maxConsecutiveMotorLanes = 0;
-
-  let currentCrossingM = 0;
-  let maxContinuousCrossingM = 0;
-
-  const capacity: CapacityBreakdown = {
+  const capacityPph: CapacityBreakdown = {
     pedestrian: 0,
     bike: 0,
     transit: 0,
     motor: 0,
     total: 0,
   };
+  const directions = resolveDirections(segments);
+  const blocked = lanesBlockedByBusStops(segments);
+  let upPph = 0;
+  for (const [index, segment] of segments.entries()) {
+    const { group } = SEGMENT_CATALOG[segment.kind];
+    if (group === "buffer") continue;
+    const pph = segmentCapacity(segment, blocked.has(index), params);
+    capacityPph[group] += pph;
+    capacityPph.total += pph;
+    // 人行空間與雙向共用的車道，兩個方向各分一半
+    const direction = directions[index] ?? "bi";
+    upPph += direction === "bi" ? pph / 2 : direction === "up" ? pph : 0;
+  }
+  const up = Math.round(upPph);
+  const capacityByDirection = { up, down: capacityPph.total - up };
+
+  const usedWidthM = round2(sumWidth(segments));
+  const pedestrian = segments.filter((seg) => SEGMENT_CATALOG[seg.kind].isPedestrianSpace);
+  const physical = segments.filter((seg) => SEGMENT_CATALOG[seg.kind].isPhysicalSidewalk);
+  const motorLanes = segments.filter((seg) => SEGMENT_CATALOG[seg.kind].isMotorVehicleLane);
 
   // 斷面最左／最右緣連續的行人空間（含標線型人行道）是起訖點，不算進穿越距離
-  const firstRoadway = design.segments.findIndex(isRoadway);
-  const lastRoadway = design.segments.findLastIndex(isRoadway);
-
-  for (const [index, segment] of design.segments.entries()) {
-    const spec = SEGMENT_CATALOG[segment.kind];
-    usedWidthM += segment.widthM;
-
-    if (spec.isPedestrianSpace) {
-      pedestrianWidthM += segment.widthM;
-      if (spec.isPhysicalSidewalk) {
-        physicalSidewalkWidthM += segment.widthM;
-      }
-      capacity.pedestrian += Math.round(spec.basePphpd * (segment.widthM / 2.0));
-    } else if (spec.group === "bike") {
-      capacity.bike += spec.basePphpd;
-    } else if (spec.group === "transit") {
-      capacity.transit += spec.basePphpd;
-    } else if (spec.group === "motor") {
-      capacity.motor += spec.basePphpd;
-    }
-
-    if (segment.kind === "refuge-island") {
-      hasRefugeIsland = true;
-    }
-    if (segment.kind === "curb-zone") {
-      hasCurbZone = true;
-    }
-
-    if (spec.isMotorVehicleLane) {
-      motorWidthM += segment.widthM;
-      totalMotorLanes += 1;
-      currentMotorStreak += 1;
-      if (currentMotorStreak > maxConsecutiveMotorLanes) {
-        maxConsecutiveMotorLanes = currentMotorStreak;
-      }
-    } else {
-      currentMotorStreak = 0;
-    }
-
-    // 行人一次需跨越的連續非行人／非庇護島寬度
-    const isSafePauseZone =
-      index < firstRoadway ||
-      index > lastRoadway ||
-      spec.isPhysicalSidewalk ||
-      segment.kind === "refuge-island" ||
-      segment.kind === "arcade";
-    if (isSafePauseZone) {
-      currentCrossingM = 0;
-    } else {
-      currentCrossingM += segment.widthM;
-      if (currentCrossingM > maxContinuousCrossingM) {
-        maxContinuousCrossingM = currentCrossingM;
-      }
-    }
-  }
-
-  capacity.total =
-    capacity.pedestrian + capacity.bike + capacity.transit + capacity.motor;
-
-  const remainingWidthM = round2(design.rowWidthM - usedWidthM);
-  const crossingTimeAdultS = round2(maxContinuousCrossingM / ADULT_WALK_SPEED_MPS);
-  const crossingTimeSeniorS = round2(maxContinuousCrossingM / SENIOR_WALK_SPEED_MPS);
-  const pedestrianLos = classifyPedestrianLos(
-    pedestrianWidthM,
-    physicalSidewalkWidthM,
-    peakPedFlowPph,
+  const firstRoadway = segments.findIndex(isRoadway);
+  const lastRoadway = segments.findLastIndex(isRoadway);
+  const maxContinuousCrossingM = round2(
+    longestRun(
+      segments,
+      ({ kind }, index) =>
+        index >= firstRoadway &&
+        index <= lastRoadway &&
+        !SEGMENT_CATALOG[kind].isPhysicalSidewalk &&
+        kind !== "refuge-island" &&
+        kind !== "arcade",
+      (seg) => seg.widthM,
+    ),
   );
 
-  const diagnostics: ComplianceDiagnostic[] = [];
+  const sides = evaluateSides(segments, params);
+  const worse = Math.max(LOS_ORDER.indexOf(sides.left.los), LOS_ORDER.indexOf(sides.right.los));
 
-  if (usedWidthM - design.rowWidthM > ROUND_EPSILON) {
-    diagnostics.push({
-      id: "row-overflow",
-      severity: "error",
-      title: "斷面總寬度超出路權",
-      detail: `目前已配置 ${round2(usedWidthM)} m，超出 ${design.rowWidthM} m 路權 ${round2(usedWidthM - design.rowWidthM)} m。`,
-    });
-  }
-
-  if (physicalSidewalkWidthM === 0) {
-    diagnostics.push({
-      id: "no-physical-sidewalk",
-      severity: "warn",
-      title: "缺乏實體人行道",
-      detail: "整條斷面沒有實體人行道（僅靠標線或騎樓容易遭違停與障礙物阻斷），建議至少留設雙側或單側實體人行道。",
-    });
-  } else {
-    // 《市區道路及附屬工程設計標準》第 16 條：一般 1.5 m；路寬 12 m 以下 1.2 m
-    const minSidewalkM = design.rowWidthM <= 12 ? 1.2 : 1.5;
-    const narrowSidewalk = design.segments.find(
-      (s) => s.kind === "sidewalk" && s.widthM < minSidewalkM,
-    );
-    if (narrowSidewalk) {
-      diagnostics.push({
-        id: "narrow-sidewalk",
-        severity: "warn",
-        title: `實體人行道淨寬低於 ${minSidewalkM} m`,
-        detail: `偵測到 ${narrowSidewalk.widthM} m 的實體人行道，低於《市區道路及附屬工程設計標準》第 16 條的最小淨寬 ${minSidewalkM} m（設計規範 6.1 以 2.5 m 以上為宜）。`,
-      });
-    }
-  }
-
-  if (maxContinuousCrossingM >= REFUGE_ADVISED_CROSSING_M && !hasRefugeIsland) {
-    const required = maxContinuousCrossingM >= REFUGE_REQUIRED_CROSSING_M;
-    diagnostics.push({
-      id: "missing-refuge-island",
-      severity: "warn",
-      title: `穿越距離 ${required ? REFUGE_REQUIRED_CROSSING_M : REFUGE_ADVISED_CROSSING_M} m 以上但沒有庇護島`,
-      detail: `行人單次連續穿越距離達 ${round2(maxContinuousCrossingM)} m（高齡者約需 ${crossingTimeSeniorS} 秒）。設計規範 15.2.5：行人穿越道 15 m 以上宜設、25 m 以上應設庇護島，寬度以 1.5 m 以上為宜。`,
-    });
-  }
-
-  const wideMotorLane = design.segments.find(
-    (s) => s.kind === "motor-lane" && s.widthM >= 3.5,
-  );
-  if (wideMotorLane) {
-    diagnostics.push({
-      id: "wide-motor-lane",
-      severity: "info",
-      title: "市區車道寬度 >= 3.5 m（可評估車道瘦身）",
-      detail: `目前含有 ${wideMotorLane.widthM} m 車道；《市區道路及附屬工程設計標準》第 11 條的最小寬度為主要／次要道路 3.0 m、服務道路 2.8 m，可評估縮減至 3.0–3.25 m，把空間留給行人或庇護島（3.5 m 門檻為模型假設）。`,
-    });
-  }
-
-  if (design.rowWidthM >= 20 && totalMotorLanes >= 3 && !hasCurbZone) {
-    diagnostics.push({
-      id: "missing-curb-zone",
-      severity: "info",
-      title: "幹道缺少路側臨停／卸貨空間",
-      detail: "台灣商業或住宅幹道若未明確劃設避車彎或臨停卸貨區，最外側車道實務上容易被外送與貨車違停佔用。",
-    });
-  }
-
-  return {
+  const metrics: Omit<StreetMetrics, "diagnostics"> = {
     rowWidthM: design.rowWidthM,
-    usedWidthM: round2(usedWidthM),
-    remainingWidthM,
-    pedestrianWidthM: round2(pedestrianWidthM),
-    physicalSidewalkWidthM: round2(physicalSidewalkWidthM),
-    motorWidthM: round2(motorWidthM),
-    maxConsecutiveMotorLanes,
-    maxContinuousCrossingM: round2(maxContinuousCrossingM),
-    crossingTimeAdultS,
-    crossingTimeSeniorS,
-    hasRefugeIsland,
-    pedestrianLos,
-    capacityPphpd: capacity,
-    diagnostics,
+    usedWidthM,
+    remainingWidthM: round2(design.rowWidthM - usedWidthM),
+    pedestrianWidthM: round2(sumWidth(pedestrian)),
+    physicalSidewalkWidthM: round2(sumWidth(physical)),
+    motorWidthM: round2(sumWidth(motorLanes)),
+    maxConsecutiveMotorLanes: longestRun(
+      segments,
+      (seg) => SEGMENT_CATALOG[seg.kind].isMotorVehicleLane,
+      () => 1,
+    ),
+    maxContinuousCrossingM,
+    crossingTimeAdultS: round2(maxContinuousCrossingM / ADULT_WALK_SPEED_MPS),
+    crossingTimeSeniorS: round2(maxContinuousCrossingM / SENIOR_WALK_SPEED_MPS),
+    hasRefugeIsland: segments.some((seg) => seg.kind === "refuge-island"),
+    pedestrianLos: LOS_ORDER[worse]!,
+    sides,
+    capacityPph,
+    capacityByDirection,
+    peakDirectionPphpd: Math.max(capacityByDirection.up, capacityByDirection.down),
+    fireClearWidthM: round2(
+      longestRun(segments, (seg) => DRIVABLE_KINDS.has(seg.kind), (seg) => seg.widthM),
+    ),
   };
+
+  return { ...metrics, diagnostics: diagnose(design, metrics) };
 }

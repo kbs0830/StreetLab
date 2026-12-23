@@ -15,6 +15,25 @@ describe("url-codec", () => {
     }
   });
 
+  it("round-trips lane directions and leaves links without them unchanged", () => {
+    const s = "sw:2.5,ml:3:d,ml:3:u,sc:2:b,ml:3";
+    const decoded = decodeStreetParams("20", s)!;
+    expect(decoded.segments.map((seg) => seg.direction)).toEqual([
+      undefined,
+      "down",
+      "up",
+      "bi",
+      undefined,
+    ]);
+    expect(encodeStreetParams(decoded).s).toBe(s);
+  });
+
+  it("rejects unknown directions, directions on sidewalks, and extra fields", () => {
+    for (const s of ["ml:3:x", "ml:3:", "sw:2.5:u", "ml:3:u:1"]) {
+      expect(decodeStreetParams("20", s), s).toBeNull();
+    }
+  });
+
   it("rejects malformed or out-of-range query params safely", () => {
     expect(decodeStreetParams("999", "sw:2.5")).toBeNull();
     expect(decodeStreetParams("20", "unknown:3")).toBeNull();

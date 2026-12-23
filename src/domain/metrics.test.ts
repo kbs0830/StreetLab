@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { evaluateStreet } from "./metrics";
+import { SEGMENT_CATALOG } from "./catalog";
+import { evaluateStreet, scooterLanePph } from "./metrics";
 import { STREET_PRESETS } from "./presets";
-import type { StreetDesign } from "./types";
+import type { LaneDirection, SegmentKind, StreetDesign } from "./types";
 
 function los(segments: StreetDesign["segments"]) {
   return evaluateStreet({ name: "los", rowWidthM: 20, segments }).pedestrianLos;
@@ -34,7 +35,7 @@ describe("evaluateStreet", () => {
     const before = evaluateStreet(STREET_PRESETS.find((p) => p.id === "khh-20m-before")!.design);
     const after = evaluateStreet(STREET_PRESETS.find((p) => p.id === "khh-20m-after")!.design);
 
-    expect(after.capacityPphpd.total).toBeGreaterThan(before.capacityPphpd.total);
+    expect(after.capacityPph.total).toBeGreaterThan(before.capacityPph.total);
     expect(after.crossingTimeSeniorS).toBeLessThan(before.crossingTimeSeniorS);
     expect(after.physicalSidewalkWidthM).toBeGreaterThanOrEqual(5);
     expect(after.hasRefugeIsland).toBe(true);
@@ -43,7 +44,7 @@ describe("evaluateStreet", () => {
   it("grades LOS F without a physical sidewalk, however wide the painted or arcade space is", () => {
     expect(los([{ id: "a", kind: "marked-sidewalk", widthM: 3 }])).toBe("F");
     expect(los([{ id: "a", kind: "arcade", widthM: 4.5 }])).toBe("F");
-    expect(los([{ id: "a", kind: "sidewalk", widthM: 1 }])).toBe("A");
+    expect(los([{ id: "a", kind: "sidewalk", widthM: 2 }])).toBe("A");
   });
 
   it("reports row-overflow when segments exceed ROW width", () => {
@@ -103,7 +104,7 @@ describe("crossing distance", () => {
 const sidewalk1m = (vp: number) =>
   evaluateStreet(
     { name: "los", rowWidthM: 20, segments: [{ id: "a", kind: "sidewalk", widthM: 1 }] },
-    { peakPedFlowPph: vp * 60 },
+    { peakPedFlowPph: vp * 60, shyDistanceM: 0 },
   ).pedestrianLos;
 
 const refuge = (motorWidths: number[], island = false) =>
@@ -122,6 +123,123 @@ const narrow = (rowWidthM: number, widthM: number) =>
     rowWidthM,
     segments: [{ id: "a", kind: "sidewalk", widthM }],
   }).diagnostics.some((d) => d.id === "narrow-sidewalk");
+
+const street = (left: number, right: number) =>
+  evaluateStreet({
+    name: "sides",
+    rowWidthM: 20,
+    segments: [
+      ...(left ? [{ id: "l", kind: "sidewalk" as const, widthM: left }] : []),
+      { id: "b", kind: "buffer", widthM: 1 },
+      { id: "m1", kind: "motor-lane", widthM: 3 },
+      { id: "m2", kind: "motor-lane", widthM: 3 },
+      ...(right ? [{ id: "r", kind: "sidewalk" as const, widthM: right }] : []),
+    ],
+  });
+
+const losAtPhf = (peakHourFactor: number) =>
+  evaluateStreet(
+    { name: "phf", rowWidthM: 20, segments: [{ id: "a", kind: "sidewalk", widthM: 1 }] },
+    { peakPedFlowPph: 22 * 60, shyDistanceM: 0, peakHourFactor },
+  ).pedestrianLos;
+
+describe("pedestrian LOS by side", () => {
+  it("does not let a wide sidewalk hide a missing one on the other side", () => {
+    const m = street(3, 0);
+    expect([m.sides.left.los, m.sides.right.los, m.pedestrianLos]).toEqual(["A", "F", "F"]);
+  });
+
+  it("subtracts shy distance on both edges and reports the worse side", () => {
+    const m = street(3, 1); // 右側有效 0.4 m，承擔 300 人／時 → 12.5 人/分/公尺
+    expect([m.sides.left.effectiveWidthM, m.sides.right.effectiveWidthM]).toEqual([2.4, 0.4]);
+    expect(m.pedestrianLos).toBe("A");
+    const busy = evaluateStreet(
+      { name: "busy", rowWidthM: 20, segments: [
+        { id: "l", kind: "sidewalk", widthM: 3 },
+        { id: "m", kind: "motor-lane", widthM: 3 },
+        { id: "r", kind: "sidewalk", widthM: 1 },
+      ] },
+      { peakPedFlowPph: 1200 },
+    );
+    expect([busy.sides.left.los, busy.sides.right.los, busy.pedestrianLos]).toEqual(["A", "B", "B"]);
+  });
+
+  it("raises the flow rate when demand is concentrated (PHF)", () => {
+    expect([losAtPhf(1), losAtPhf(0.8)]).toEqual(["A", "B"]);
+  });
+});
+
+const lanes = (...directions: (LaneDirection | undefined)[]) =>
+  evaluateStreet({
+    name: "dir",
+    rowWidthM: 20,
+    segments: directions.map((direction, i) => ({
+      id: `m${i}`,
+      kind: "motor-lane" as const,
+      widthM: 3,
+      ...(direction && { direction }),
+    })),
+  });
+
+describe("directional capacity", () => {
+  it("splits a symmetric four-lane road so PPHPD is half of the two-way total", () => {
+    const m = lanes(undefined, undefined, undefined, undefined);
+    expect(m.capacityPph.total).toBe(4400);
+    expect(m.capacityByDirection).toEqual({ up: 2200, down: 2200 });
+    expect(m.peakDirectionPphpd).toBe(2200);
+  });
+
+  it("respects explicit directions and shares a middle lane", () => {
+    expect(lanes("up", "up", "up", "down").peakDirectionPphpd).toBe(3300);
+    expect(lanes(undefined, undefined, undefined).capacityByDirection).toEqual({
+      up: 1650,
+      down: 1650,
+    });
+  });
+});
+
+const single = (kind: SegmentKind, widthM: number, params = {}) =>
+  evaluateStreet(
+    { name: "one", rowWidthM: 20, segments: [{ id: "a", kind, widthM }] },
+    params,
+  ).capacityPph.total;
+
+describe("new lane kinds and adjustable parameters", () => {
+  it("derives scooter capacity from the capacity manual and never extrapolates past W90 = 3.4 m", () => {
+    expect(single("scooter-lane", 2)).toBe(SEGMENT_CATALOG["scooter-lane"].basePphpd);
+    expect(scooterLanePph(1.5)).toBeLessThan(scooterLanePph(2));
+    expect(scooterLanePph(4)).toBe(scooterLanePph(3));
+  });
+
+  it("does not count turning lanes or bus bays as through capacity", () => {
+    expect([single("left-turn-lane", 3), single("bus-bay", 3)]).toEqual([0, 0]);
+  });
+
+  it("keeps the documented bases at default parameters and scales with inputs", () => {
+    expect([single("motor-lane", 3), single("bus-lane", 3)]).toEqual([
+      SEGMENT_CATALOG["motor-lane"].basePphpd,
+      SEGMENT_CATALOG["bus-lane"].basePphpd,
+    ]);
+    expect(single("motor-lane", 3, { carOccupancy: 1.7 })).toBe(1438);
+    expect(single("bus-lane", 3, { busesPerHour: 12, busLoad: 40 })).toBe(480);
+  });
+
+  it("applies bus-stop losses only on the side without a bus bay", () => {
+    const m = evaluateStreet(
+      {
+        name: "bay",
+        rowWidthM: 20,
+        segments: [
+          { id: "b", kind: "bus-bay", widthM: 3 },
+          { id: "l", kind: "motor-lane", widthM: 3 },
+          { id: "r", kind: "motor-lane", widthM: 3 },
+        ],
+      },
+      { busStopLossPct: 20 },
+    );
+    expect(m.capacityByDirection).toEqual({ down: 1100, up: 880 });
+  });
+});
 
 describe("sourced thresholds (docs/MODEL.md)", () => {
   it("uses the Taiwan capacity manual table 19.5 commercial thresholds", () => {
@@ -157,6 +275,6 @@ describe("sourced thresholds (docs/MODEL.md)", () => {
       rowWidthM: 20,
       segments: [{ id: "a", kind: "lrt-lane", widthM: 3.5 }],
     });
-    expect(m.capacityPphpd.total).toBe(1500);
+    expect(m.capacityPph.total).toBe(1500);
   });
 });

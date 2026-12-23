@@ -1,6 +1,9 @@
 "use client";
 
+import { useId } from "react";
 import { SEGMENT_CATALOG } from "@/domain/catalog";
+import { DIRECTION_ARROWS, resolveDirections } from "@/domain/direction";
+import { staggerLabels } from "@/domain/label-layout";
 import type { SegmentKind, StreetDesign } from "@/domain/types";
 
 interface StreetCrossSectionSvgProps {
@@ -16,6 +19,10 @@ const BLDG_W = 52;
 const ROAD_X = BLDG_W;
 const ROAD_W = VIEW_W - BLDG_W * 2;
 const GROUND_Y = 178;
+/** 寬度標註最多錯開三層，每層往下移 12 */
+const LABEL_LEVELS = 3;
+const LABEL_STEP = 12;
+const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
 function surfaceFill(kind: SegmentKind): string {
   switch (kind) {
@@ -32,12 +39,15 @@ function surfaceFill(kind: SegmentKind): string {
     case "bike-lane-painted":
       return "var(--svg-bike)";
     case "bus-lane":
+    case "bus-bay":
       return "var(--svg-bus)";
     case "lrt-lane":
       return "var(--svg-lrt)";
     case "curb-zone":
       return "var(--svg-curb)";
     case "motor-lane":
+    case "scooter-lane":
+    case "left-turn-lane":
       return "var(--svg-road)";
   }
 }
@@ -134,6 +144,7 @@ function SegmentIllustration({
       );
 
     case "bus-lane":
+    case "bus-bay":
       return (
         <g transform={`translate(${cx}, ${y}) scale(${scale})`}>
           {/* City bus front silhouette */}
@@ -166,7 +177,7 @@ function SegmentIllustration({
             fontFamily="monospace"
             fill="var(--svg-accent)"
           >
-            BUS
+            {kind === "bus-bay" ? "STOP" : "BUS"}
           </text>
           <circle cx="-13" cy="-16" r="2.4" fill="var(--svg-accent)" />
           <circle cx="13" cy="-16" r="2.4" fill="var(--svg-accent)" />
@@ -239,6 +250,37 @@ function SegmentIllustration({
         </g>
       );
 
+    case "scooter-lane":
+      return (
+        <g transform={`translate(${cx}, ${y}) scale(${scale})`}>
+          {/* Scooter rider front elevation */}
+          <circle cx="0" cy="-37" r="4.6" fill="var(--svg-ink)" />
+          <path d="M -6 -30 L 6 -30 L 5 -18 L -5 -18 Z" fill="var(--svg-ink)" />
+          <line x1="-10" y1="-23" x2="10" y2="-23" stroke="var(--svg-ink)" strokeWidth="1.8" />
+          <path
+            d="M -5 -20 L 5 -20 L 4 -7 L -4 -7 Z"
+            fill="var(--svg-bg)"
+            stroke="var(--svg-ink)"
+            strokeWidth="1.3"
+          />
+          <rect x="-1.8" y="-8" width="3.6" height="8" rx="1" fill="var(--svg-ink)" />
+        </g>
+      );
+
+    case "left-turn-lane":
+      return (
+        <g transform={`translate(${cx}, ${y}) scale(${scale})`}>
+          {/* Left-turn arrow */}
+          <path
+            d="M 9 -8 L 9 -26 Q 9 -33 2 -33 L -8 -33"
+            fill="none"
+            stroke="var(--svg-ink)"
+            strokeWidth="3.4"
+          />
+          <path d="M -17 -33 L -7 -40 L -7 -26 Z" fill="var(--svg-ink)" />
+        </g>
+      );
+
     case "motor-lane":
       return (
         <g transform={`translate(${cx}, ${y}) scale(${scale})`}>
@@ -270,47 +312,73 @@ export function StreetCrossSectionSvg({
   compact = false,
   svgId,
 }: StreetCrossSectionSvgProps) {
+  const hatchId = useId();
   const totalUsed = design.segments.reduce((sum, s) => sum + s.widthM, 0);
-  const scaleWidthM = Math.max(design.rowWidthM, totalUsed);
-  const pxPerMeter = ROAD_W / scaleWidthM;
-  const viewH = compact ? 254 : 276;
+  const pxPerMeter = ROAD_W / Math.max(design.rowWidthM, totalUsed);
+  const rowEndX = ROAD_X + design.rowWidthM * pxPerMeter;
+  const usedEndX = ROAD_X + totalUsed * pxPerMeter;
+  // 容許浮點誤差，寬度剛好排滿時不算超出
+  const overflowM = totalUsed - design.rowWidthM > 0.005 ? totalUsed - design.rowWidthM : 0;
+
+  const directions = resolveDirections(design.segments);
+  let cursorX = ROAD_X;
+  const columns = design.segments.map((seg, index) => {
+    const segW = seg.widthM * pxPerMeter;
+    const x = cursorX;
+    cursorX += segW;
+    const fontSize = segW < 34 ? 9 : 10.5;
+    const text = `${seg.widthM}m`;
+    return {
+      seg,
+      index,
+      x,
+      segW,
+      cx: x + segW / 2,
+      text,
+      fontSize,
+      // 等寬字每個字約 0.62 em
+      labelW: text.length * fontSize * 0.62,
+      direction: directions[index] ?? null,
+    };
+  });
+  const labelLevels = staggerLabels(
+    columns.map(({ cx, labelW }) => ({ center: cx, width: labelW })),
+    LABEL_LEVELS,
+  );
+  const deepest = Math.max(0, ...labelLevels.map((level) => level ?? 0));
+  // 第三層標註會碰到底部總寬標示，把畫布加高
+  const viewH = (compact ? 254 : 276) + (deepest >= 2 ? LABEL_STEP : 0);
 
   const summary = design.segments
     .map((s) => `${SEGMENT_CATALOG[s.kind].zh} ${s.widthM} 公尺`)
     .join("、");
-
-  let cursorX = ROAD_X;
+  const overflowNote = overflowM > 0 ? `，超出路權 ${overflowM.toFixed(2)} 公尺` : "";
 
   return (
     <svg
       id={svgId}
       viewBox={`0 0 ${VIEW_W} ${viewH}`}
-      role="img"
-      aria-label={`${design.name}（路權 ${design.rowWidthM} 公尺）：由左至右為 ${summary}`}
+      // 有可操作的元件時不能用 img，否則輔助科技會把裡面的按鈕藏起來
+      role={onSelect ? "group" : "img"}
+      aria-label={`${design.name}（路權 ${design.rowWidthM} 公尺${overflowNote}）：由左至右為 ${summary}`}
       className={`h-auto w-full min-w-[720px] select-none ${compact ? "lg:min-w-0" : ""}`}
     >
       {/* Paper canvas backdrop */}
       <rect x="0" y="0" width={VIEW_W} height={viewH} fill="var(--svg-bg)" rx="4" />
 
       {/* Subtle architectural elevation grid */}
-      <line
-        x1={ROAD_X}
-        y1="32"
-        x2={ROAD_X + ROAD_W}
-        y2="32"
-        stroke="var(--svg-grid)"
-        strokeWidth="1"
-        strokeDasharray="3 4"
-      />
-      <line
-        x1={ROAD_X}
-        y1="96"
-        x2={ROAD_X + ROAD_W}
-        y2="96"
-        stroke="var(--svg-grid)"
-        strokeWidth="1"
-        strokeDasharray="3 4"
-      />
+      {[32, 96].map((gridY) => (
+        <line
+          key={gridY}
+          x1={ROAD_X}
+          y1={gridY}
+          x2={ROAD_X + ROAD_W}
+          y2={gridY}
+          stroke="var(--svg-grid)"
+          strokeWidth="1"
+          strokeDasharray="3 4"
+        />
+      ))}
 
       {/* Left & Right building silhouettes marking ROW edge */}
       <g fill="var(--svg-bldg)" stroke="var(--svg-grid)" strokeWidth="1">
@@ -328,48 +396,22 @@ export function StreetCrossSectionSvg({
         ))}
       </g>
 
-      {/* ROW boundary vertical dashed lines */}
-      <line
-        x1={ROAD_X}
-        y1="12"
-        x2={ROAD_X}
-        y2={GROUND_Y + 34}
-        stroke="var(--svg-muted)"
-        strokeWidth="1"
-        strokeDasharray="4 3"
-      />
-      <line
-        x1={ROAD_X + design.rowWidthM * pxPerMeter}
-        y1="12"
-        x2={ROAD_X + design.rowWidthM * pxPerMeter}
-        y2={GROUND_Y + 34}
-        stroke="var(--svg-muted)"
-        strokeWidth="1"
-        strokeDasharray="4 3"
-      />
-
       {/* Segments */}
-      {design.segments.map((seg) => {
+      {columns.map(({ seg, index, x, segW, cx, text, fontSize, labelW, direction }) => {
         const spec = SEGMENT_CATALOG[seg.kind];
-        const segW = seg.widthM * pxPerMeter;
-        const x = cursorX;
-        cursorX += segW;
         const raised = isRaised(seg.kind);
         const topY = raised ? GROUND_Y - 8 : GROUND_Y;
         const slabH = raised ? 20 : 12;
         const isSelected = selectedId === seg.id;
-        const cx = x + segW / 2;
+        const level = labelLevels[index] ?? null;
+        const labelY = GROUND_Y + 35 + (level ?? 0) * LABEL_STEP;
 
         return (
-          <g
-            key={seg.id}
-            onClick={onSelect ? () => onSelect(seg.id) : undefined}
-            className={onSelect ? "cursor-pointer" : undefined}
-          >
+          <g key={seg.id}>
             {/* Interactive hover/selection tint */}
             {isSelected && (
               <rect
-                data-sel="tint"
+                data-export-ignore
                 x={x + 1}
                 y={18}
                 width={Math.max(0, segW - 2)}
@@ -404,6 +446,19 @@ export function StreetCrossSectionSvg({
             {/* Architectural icon */}
             <SegmentIllustration kind={seg.kind} cx={cx} w={segW} y={topY} />
 
+            {direction && (
+              <text
+                x={cx}
+                y={GROUND_Y + 10}
+                textAnchor="middle"
+                fontSize="11"
+                fontFamily={MONO}
+                fill="var(--svg-ink)"
+              >
+                {DIRECTION_ARROWS[direction]}
+              </text>
+            )}
+
             {/* Dimension tick & label */}
             <line
               data-sel={isSelected ? "dim" : undefined}
@@ -414,19 +469,32 @@ export function StreetCrossSectionSvg({
               stroke={isSelected ? "var(--svg-accent)" : "var(--svg-muted)"}
               strokeWidth={isSelected ? 1.4 : 0.9}
             />
-            <text
-              data-sel={isSelected ? "label" : undefined}
-              x={cx}
-              y={GROUND_Y + 35}
-              textAnchor="middle"
-              fontSize={segW < 34 ? "9" : "10.5"}
-              fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-              fill={isSelected ? "var(--svg-accent)" : "var(--svg-ink)"}
-              fontWeight={isSelected ? 600 : 400}
-            >
-              {seg.widthM}m
-            </text>
-            {!compact && segW >= 46 && (
+            {level !== null && level > 0 && (
+              <line
+                x1={cx}
+                y1={GROUND_Y + 23}
+                x2={cx}
+                y2={labelY - fontSize + 1}
+                stroke="var(--svg-muted)"
+                strokeWidth="0.7"
+              />
+            )}
+            {level !== null && (
+              <text
+                data-sel={isSelected ? "label" : undefined}
+                data-dim-label
+                x={cx}
+                y={labelY}
+                textAnchor="middle"
+                fontSize={fontSize}
+                fontFamily={MONO}
+                fill={isSelected ? "var(--svg-accent)" : "var(--svg-ink)"}
+                fontWeight={isSelected ? 600 : 400}
+              >
+                {text}
+              </text>
+            )}
+            {!compact && segW >= Math.max(46, labelW) && (
               <text
                 x={cx}
                 y={GROUND_Y + 49}
@@ -437,50 +505,111 @@ export function StreetCrossSectionSvg({
                 {segW < 76 ? spec.code.toUpperCase() : spec.zh}
               </text>
             )}
+            {/* 蓋住整欄的透明按鈕；放在圖形之外，圖裡的文字才不會和朗讀名稱混在一起 */}
+            {onSelect && (
+              <rect
+                data-export-ignore
+                role="button"
+                tabIndex={0}
+                aria-pressed={isSelected}
+                aria-label={`第 ${index + 1} 段 ${spec.zh} ${text}，選取並調整寬度`}
+                className="svg-segment cursor-pointer"
+                onClick={() => onSelect(seg.id)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" && e.key !== " ") return;
+                  e.preventDefault();
+                  onSelect(seg.id);
+                }}
+                x={x + 1.5}
+                y={16}
+                width={Math.max(0, segW - 3)}
+                height={labelY + 6 - 16}
+                fill="transparent"
+              />
+            )}
           </g>
         );
       })}
 
       {/* Remaining unallocated ROW hatch */}
-      {totalUsed < design.rowWidthM && (
-        <g>
+      {overflowM === 0 && usedEndX < rowEndX && (
+        <rect
+          x={usedEndX}
+          y={GROUND_Y}
+          width={rowEndX - usedEndX}
+          height={12}
+          fill="none"
+          stroke="var(--svg-muted)"
+          strokeWidth="1"
+          strokeDasharray="3 3"
+        />
+      )}
+
+      {/* Over-allocated width beyond the ROW edge */}
+      {overflowM > 0 && (
+        <g pointerEvents="none">
+          <pattern
+            id={hatchId}
+            width="8"
+            height="8"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
+            <line x1="0" y1="0" x2="0" y2="8" stroke="var(--svg-warn)" strokeWidth="2.4" />
+          </pattern>
           <rect
-            x={cursorX}
-            y={GROUND_Y}
-            width={(design.rowWidthM - totalUsed) * pxPerMeter}
-            height={12}
-            fill="none"
-            stroke="var(--svg-muted)"
-            strokeWidth="1"
-            strokeDasharray="3 3"
+            x={rowEndX}
+            y={18}
+            width={usedEndX - rowEndX}
+            height={GROUND_Y - 6}
+            fill={`url(#${hatchId})`}
+            opacity="0.32"
           />
+          <text
+            x={usedEndX}
+            y="12"
+            textAnchor="end"
+            fontSize="11"
+            fontWeight="600"
+            fill="var(--svg-warn)"
+          >
+            超出路權 {overflowM.toFixed(2)} m
+          </text>
         </g>
       )}
 
+      {/* ROW boundary vertical dashed lines */}
+      {[ROAD_X, rowEndX].map((edgeX) => {
+        const over = overflowM > 0 && edgeX === rowEndX;
+        return (
+          <line
+            key={edgeX}
+            x1={edgeX}
+            y1="12"
+            x2={edgeX}
+            // 超寬時這條線會穿過某一段中間，停在標註上方才不會壓到數字
+            y2={GROUND_Y + (over ? 20 : 34)}
+            stroke={over ? "var(--svg-warn)" : "var(--svg-muted)"}
+            strokeWidth={over ? 1.8 : 1}
+            strokeDasharray="4 3"
+            pointerEvents="none"
+          />
+        );
+      })}
+
       {/* Total ROW engineering bracket */}
       <g stroke="var(--svg-ink)" strokeWidth="1">
-        <line x1={ROAD_X} y1={viewH - 18} x2={ROAD_X + design.rowWidthM * pxPerMeter} y2={viewH - 18} />
+        <line x1={ROAD_X} y1={viewH - 18} x2={rowEndX} y2={viewH - 18} />
         <line x1={ROAD_X} y1={viewH - 22} x2={ROAD_X} y2={viewH - 14} />
-        <line
-          x1={ROAD_X + design.rowWidthM * pxPerMeter}
-          y1={viewH - 22}
-          x2={ROAD_X + design.rowWidthM * pxPerMeter}
-          y2={viewH - 14}
-        />
+        <line x1={rowEndX} y1={viewH - 22} x2={rowEndX} y2={viewH - 14} />
       </g>
-      <rect
-        x={VIEW_W / 2 - 118}
-        y={viewH - 26}
-        width="236"
-        height="16"
-        fill="var(--svg-bg)"
-      />
+      <rect x={VIEW_W / 2 - 118} y={viewH - 26} width="236" height="16" fill="var(--svg-bg)" />
       <text
         x={VIEW_W / 2}
         y={viewH - 14}
         textAnchor="middle"
         fontSize="11"
-        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+        fontFamily={MONO}
         fill="var(--svg-ink)"
       >
         路權總寬 {design.rowWidthM.toFixed(1)} m（已用 {totalUsed.toFixed(2)} m）

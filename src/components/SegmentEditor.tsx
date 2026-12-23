@@ -2,7 +2,8 @@
 
 import { useRef, useState } from "react";
 import { SEGMENT_CATALOG } from "@/domain/catalog";
-import type { SegmentKind, StreetDesign, StreetMetrics } from "@/domain/types";
+import { DIRECTION_ARROWS, resolveDirections } from "@/domain/direction";
+import type { LaneDirection, SegmentKind, StreetDesign, StreetMetrics } from "@/domain/types";
 import { DraftInput } from "./DraftInput";
 
 interface SegmentEditorProps {
@@ -13,6 +14,7 @@ interface SegmentEditorProps {
   onRowWidthChange: (widthM: number) => void;
   onAdd: (kind: SegmentKind) => void;
   onResize: (id: string, deltaM: number) => void;
+  onDirectionChange: (id: string, direction: LaneDirection | null) => void;
   onMove: (fromIndex: number, toIndex: number) => void;
   onRemove: (id: string) => void;
   onMirror: () => void;
@@ -31,7 +33,7 @@ const ADD_GROUPS: { title: string; kinds: SegmentKind[] }[] = [
   },
   {
     title: "機動車與路側",
-    kinds: ["motor-lane", "curb-zone"],
+    kinds: ["motor-lane", "scooter-lane", "left-turn-lane", "curb-zone", "bus-bay"],
   },
 ];
 
@@ -43,13 +45,21 @@ export function SegmentEditor({
   onRowWidthChange,
   onAdd,
   onResize,
+  onDirectionChange,
   onMove,
   onRemove,
   onMirror,
 }: SegmentEditorProps) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const directions = resolveDirections(design.segments);
   const [showAddPalette, setShowAddPalette] = useState(false);
   const cardsRef = useRef<HTMLDivElement>(null);
+
+  function endDrag() {
+    setDragIndex(null);
+    setDragOverIndex(null);
+  }
 
   function removeAndKeepFocus(index: number) {
     const target = design.segments[index];
@@ -205,27 +215,47 @@ export function SegmentEditor({
             const isSelected = selectedId === seg.id;
             const canShrink = seg.widthM > spec.minWidthM;
             const canGrow = seg.widthM < spec.maxWidthM;
+            // 往右拖會插在目標後面，往左拖會插在目標前面
+            const dropEdge =
+              dragIndex === null || dragOverIndex !== index || dragIndex === index
+                ? null
+                : dragIndex < index
+                  ? "after"
+                  : "before";
 
             return (
               <div
                 key={seg.id}
                 draggable
+                data-segment-id={seg.id}
+                data-drop-edge={dropEdge ?? undefined}
                 onDragStart={() => setDragIndex(index)}
-                onDragOver={(e) => e.preventDefault()}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragOverIndex(index);
+                }}
                 onDrop={() => {
                   if (dragIndex !== null && dragIndex !== index) {
                     onMove(dragIndex, index);
                   }
-                  setDragIndex(null);
+                  endDrag();
                 }}
-                onDragEnd={() => setDragIndex(null)}
+                onDragEnd={endDrag}
                 onClick={() => onSelect(seg.id)}
-                className={`rounded-sm border p-3 transition-colors ${
+                className={`relative rounded-sm border p-3 transition-colors ${dragIndex === index ? "opacity-50" : ""} ${
                   isSelected
                     ? "border-(--accent) bg-(--accent-lt)"
                     : "border-(--border) bg-(--bg) hover:border-(--field-border)"
                 }`}
               >
+                {dropEdge && (
+                  <span
+                    aria-hidden
+                    className={`absolute inset-y-0 w-1 rounded-full bg-(--accent) ${
+                      dropEdge === "after" ? "-right-1.5" : "-left-1.5"
+                    }`}
+                  />
+                )}
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-1.5">
@@ -254,6 +284,31 @@ export function SegmentEditor({
                     ×
                   </button>
                 </div>
+
+                {spec.hasDirection && (
+                  <label className="mt-2 flex items-center gap-1.5 text-[11px] text-(--muted)">
+                    <span>行車方向</span>
+                    <select
+                      value={seg.direction ?? "auto"}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        onDirectionChange(
+                          seg.id,
+                          value === "up" || value === "down" || value === "bi" ? value : null,
+                        );
+                      }}
+                      aria-label={`第 ${index + 1} 段 ${spec.zh} 行車方向`}
+                      className="min-h-8 rounded-sm border border-(--field-border) bg-(--bg) px-1.5 text-[11px] text-(--text)"
+                    >
+                      <option value="auto">
+                        自動{seg.direction ? "" : `（${DIRECTION_ARROWS[directions[index] ?? "bi"]}）`}
+                      </option>
+                      <option value="up">↑ 上行</option>
+                      <option value="down">↓ 下行</option>
+                      <option value="bi">↕ 雙向共用</option>
+                    </select>
+                  </label>
+                )}
 
                 <div className="mt-2.5 flex items-center justify-between gap-1.5">
                   {/* 到底時用 aria-disabled 而非 disabled，否則鍵盤焦點會被踢掉；範圍由 domain 層夾住 */}

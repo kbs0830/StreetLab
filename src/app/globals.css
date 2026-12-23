@@ -29,6 +29,7 @@
   --svg-lrt: light-dark(#d7e7e0, #19312a);
   --svg-curb: light-dark(#dad6ce, #2a2823);
   --svg-road: light-dark(#c8c5be, #22211d);
+  --svg-warn: light-dark(#9a3412, #fbbf24);
 }
 
 :root[data-theme="light"] {
@@ -48,6 +49,13 @@
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+
+  /* 各瀏覽器替 SVG 元素畫外框的方式不一致，改用圖形自己的框線表示焦點 */
+  .svg-segment:focus-visible {
+    outline: none;
+    stroke: var(--svg-accent);
+    stroke-width: 3;
   }
 }
 
