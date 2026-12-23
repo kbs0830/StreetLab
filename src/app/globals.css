@@ -5,13 +5,38 @@
   --bg: light-dark(#fafaf8, #0f0f0d);
   --surface: light-dark(#f0ede8, #1a1916);
   --text: light-dark(#1a1a1a, #eceae4);
-  --muted: light-dark(#6b6b6b, #9c9990);
+  --muted: light-dark(#5f5f5a, #a6a39a);
   --border: light-dark(#e5e2dc, #2d2b26);
   --field-border: light-dark(#8b877e, #6e6b63);
   --accent: light-dark(#2d5a8e, #6295cc);
   --accent-lt: light-dark(#e8f0f8, #1a2a3a);
   --warn: light-dark(#9a3412, #fbbf24);
   --warn-lt: light-dark(#ffedd5, #2e1f0f);
+
+  /* Architectural SVG drafting palette */
+  --svg-bg: light-dark(#fafaf8, #141310);
+  --svg-ink: light-dark(#1a1a1a, #eceae4);
+  --svg-muted: light-dark(#6b6b6b, #9c9990);
+  --svg-grid: light-dark(#d8d4cc, #302d27);
+  --svg-bldg: light-dark(#ece8e0, #1f1d18);
+  --svg-accent: light-dark(#2d5a8e, #6295cc);
+  --svg-sidewalk: light-dark(#e7e3da, #292620);
+  --svg-marked: light-dark(#d9ead3, #1e3222);
+  --svg-arcade: light-dark(#e2ddd2, #25221c);
+  --svg-green: light-dark(#cfe2c7, #203424);
+  --svg-bike: light-dark(#dce8f4, #1b2d40);
+  --svg-bus: light-dark(#d0e1f2, #1a2b3d);
+  --svg-lrt: light-dark(#d7e7e0, #19312a);
+  --svg-curb: light-dark(#dad6ce, #2a2823);
+  --svg-road: light-dark(#c8c5be, #22211d);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 @layer base {
@@ -23,5 +48,14 @@
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }
