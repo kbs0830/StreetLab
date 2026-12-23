@@ -30,6 +30,14 @@ jobs:
       - run: pnpm test:e2e
         env:
           E2E_TARGET: worker
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-worker
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
 
   check:
     runs-on: ubuntu-latest

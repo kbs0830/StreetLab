@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 4331;
+// 同時跑好幾份時用 E2E_PORT 錯開
+const PORT = Number(process.env.E2E_PORT ?? 4331);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 const isCI = Boolean(process.env.CI);
 

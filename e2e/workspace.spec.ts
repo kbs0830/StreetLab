@@ -185,9 +185,14 @@ test.describe("方向與新元件", () => {
     const cards = editor(page).locator("[data-segment-id]");
     await cards.nth(0).hover({ position: { x: 60, y: 12 } });
     await page.mouse.down();
-    await cards.nth(2).hover({ position: { x: 60, y: 12 } });
-    await cards.nth(2).hover({ position: { x: 64, y: 14 } });
-    await expect(cards.nth(2)).toHaveAttribute("data-drop-edge", "after");
+    // 真的滑鼠會一直動、連續送出 dragover；只移動一兩次時，慢的機器會漏掉
+    const target = (await cards.nth(2).boundingBox())!;
+    let step = 0;
+    await expect(async () => {
+      step += 1;
+      await page.mouse.move(target.x + 60 + (step % 8), target.y + 14);
+      await expect(cards.nth(2)).toHaveAttribute("data-drop-edge", "after", { timeout: 200 });
+    }).toPass({ timeout: 10_000 });
     await page.mouse.up();
     await expectSegments(page, ["bf:0.75", "ml:3", "sw:2.5", "cz:2"]);
     await expect(editor(page).locator("[data-drop-edge]")).toHaveCount(0);
