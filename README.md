@@ -38,6 +38,10 @@ pnpm check
 - **Validation & URL State**：Zod v4、`nuqs`
 - **Quality**：Vitest、Oxlint、Knip
 
+## 授權
+
+程式碼採 [MIT License](LICENSE.md)。你用本工具匯出的街道斷面圖與圖卡，可以自由用在簡報、報告與論文。
+
 ## 聯絡與作者
 
 - Author：**PINGWEI LI**（[kbs0830.com](https://kbs0830.com)）
