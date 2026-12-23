@@ -11,6 +11,7 @@ import {
   urlParam,
   urlSegments,
   openCard,
+  waitForApp,
 } from "./helpers";
 
 // 四段寬度、種類各異，方便辨認誰被改動
@@ -126,6 +127,7 @@ test.describe("模板與網址狀態", () => {
     );
 
     await page.reload();
+    await waitForApp(page);
 
     await expect(designName(page)).toHaveValue("我的測試街道");
     await expect(rowWidthInput(page)).toHaveValue("20");
@@ -161,6 +163,7 @@ test.describe("模板與網址狀態", () => {
     await page.getByRole("button", { name: "刪除第 1 段 實體人行道" }).click();
     await expect(removeButtons(page)).toHaveCount(6);
     await page.reload();
+    await waitForApp(page);
     await page.getByRole("button", { name: "重設為目前模板" }).click();
 
     await expect(removeButtons(page)).toHaveCount(7);
@@ -195,6 +198,7 @@ test.describe("前後對照", () => {
     await expectDiagram(beforeTab, "台灣 15m 學區通學路");
 
     await page.reload();
+    await waitForApp(page);
     await expect(region.getByRole("combobox")).toHaveValue("tw-15m-school");
     await expectDiagram(afterTab, "高雄 30m 輕軌人本幹道");
 
@@ -215,6 +219,7 @@ test.describe("自訂對照基準", () => {
     await page.getByRole("button", { name: /^加寬 實體人行道/ }).click();
     await expectSegments(page, ["sw:2.75", "bf:0.75", "ml:3", "cz:2"]);
     await page.reload();
+    await waitForApp(page);
 
     await expect(region.getByRole("combobox")).toHaveValue("custom");
     expect(urlParam(page, "bs")).toBe("sw:2.5,bf:0.75,ml:3,cz:2");

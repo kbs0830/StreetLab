@@ -11,6 +11,7 @@ import {
   tabTo,
   urlParam,
   urlSegments,
+  waitForApp,
 } from "./helpers";
 
 const FOUR = "/?w=20&s=sw:2.5,bf:0.75,ml:3,cz:2";
@@ -80,6 +81,7 @@ test.describe("配色記憶", () => {
     await page.waitForFunction(() => document.body !== null);
     // 還沒等應用程式掛載就要是深色
     expect(await page.locator("html").getAttribute("data-theme")).toBe("dark");
+    await waitForApp(page);
     await expect(themeToggle(page)).toHaveText("淺色");
 
     // 切回與系統相同的配色後，恢復跟隨系統
@@ -161,7 +163,7 @@ test.describe("方向與新元件", () => {
     await expectSegments(page, ["ml:3:u", "ml:3"]);
     await expect(page.getByText("單向最大（PPHPD）2,200")).toBeVisible();
     await page.reload();
-    await expect(editor(page)).toBeVisible();
+    await waitForApp(page);
     await openCard(page, 1);
     await expect(
       page.getByRole("combobox", { name: "第 1 段 汽機車車道 行車方向" }),
@@ -252,7 +254,7 @@ test.describe("安全標頭與匯出", () => {
     expect(headers["x-frame-options"]).toBe("DENY");
     expect(headers["x-powered-by"]).toBeUndefined();
 
-    await expect(editor(page)).toBeVisible();
+    await waitForApp(page);
     await themeToggle(page).click();
     await page.getByRole("button", { name: "開啟前後對照" }).click();
     await Promise.all([

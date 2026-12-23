@@ -2,10 +2,22 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 export const DEFAULT_NAME = "高雄 20m 現況（車本型）";
 
-/** 開啟頁面並等到用戶端元件掛載完成（伺服器端只輸出載入中的佔位） */
+/** 開啟頁面並等到可以操作：伺服器輸出的按鈕在 React 接手前點了沒有作用 */
 export async function gotoApp(page: Page, path = "/") {
   await page.goto(path);
+  await waitForApp(page);
+}
+
+export async function waitForApp(page: Page) {
   await expect(editor(page)).toBeVisible();
+  await expect
+    .poll(() =>
+      editor(page)
+        .getByRole("button")
+        .first()
+        .evaluate((el) => Object.keys(el).some((key) => key.startsWith("__reactProps"))),
+    )
+    .toBe(true);
 }
 
 export function editor(page: Page): Locator {
