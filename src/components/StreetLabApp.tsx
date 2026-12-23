@@ -169,6 +169,12 @@ export function StreetLabApp() {
     setStatusMsg("已把目前設計設為對照基準");
   }
 
+  /** 點剖面圖：選取該段，並把焦點（連同捲動）帶到它的加寬按鈕 */
+  function handleSelectFromDiagram(id: string) {
+    setSelectedId(id);
+    document.querySelector<HTMLButtonElement>(`[data-grow-id="${id}"]`)?.focus();
+  }
+
   async function handleCopyLink() {
     try {
       await navigator.clipboard.writeText(window.location.href);
@@ -372,7 +378,7 @@ export function StreetLabApp() {
             svgId={MAIN_SVG_ID}
             design={design}
             selectedId={selectedId}
-            onSelect={setSelectedId}
+            onSelect={handleSelectFromDiagram}
           />
         </div>
       </section>

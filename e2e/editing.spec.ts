@@ -68,6 +68,27 @@ test.describe("編輯流程", () => {
   });
 });
 
+test.describe("剖面圖與分享", () => {
+  test("點剖面圖上的元件，焦點移到該段的加寬按鈕", async ({ page }) => {
+    await gotoApp(page, FOUR);
+    const diagram = page.getByRole("region", { name: "斷面圖（可左右捲動）" });
+    await diagram.locator("svg g.cursor-pointer").nth(2).click();
+    const grow = page.getByRole("button", { name: /^加寬 汽機車車道/ });
+    await expect(grow).toBeFocused();
+    await expect(grow).toBeInViewport();
+    await page.keyboard.press("Enter");
+    await expectSegments(page, ["sw:2.5", "bf:0.75", "ml:3.25", "cz:2"]);
+  });
+
+  test("複製分享連結會複製目前網址並顯示回饋", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await gotoApp(page, FOUR);
+    await page.getByRole("button", { name: "複製分享連結" }).click();
+    await expect(page.getByRole("status")).toHaveText("已複製分享連結");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
+  });
+});
+
 test.describe("模板與網址狀態", () => {
   const PRESETS = [
     { button: /高雄 20m 人本改善版/, name: "高雄 20m 人本改善版", w: "20" },

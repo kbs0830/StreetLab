@@ -304,6 +304,7 @@ export function SegmentEditor({
                         onResize(seg.id, spec.stepM);
                       }}
                       aria-disabled={!canGrow}
+                      data-grow-id={seg.id}
                       aria-label={`加寬 ${spec.zh} ${spec.stepM} 公尺`}
                       className="min-h-9 min-w-9 rounded-sm border border-(--field-border) bg-(--bg) font-mono text-xs aria-disabled:opacity-35"
                     >
