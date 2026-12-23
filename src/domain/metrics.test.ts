@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { evaluateStreet } from "./metrics";
+import { STREET_PRESETS } from "./presets";
+
+describe("STREET_PRESETS invariants", () => {
+  it("every preset sums exactly to its declared ROW width with zero overflow", () => {
+    for (const preset of STREET_PRESETS) {
+      const m = evaluateStreet(preset.design);
+      expect(m.usedWidthM, preset.id).toBe(preset.design.rowWidthM);
+      expect(m.remainingWidthM, preset.id).toBe(0);
+      expect(m.diagnostics.some((d) => d.id === "row-overflow"), preset.id).toBe(false);
+    }
+  });
+});
+
+describe("evaluateStreet", () => {
+  it("flags Kaohsiung 20m car-centric preset for missing physical sidewalk, wide lanes, and no refuge island", () => {
+    const before = STREET_PRESETS.find((p) => p.id === "khh-20m-before")!;
+    const m = evaluateStreet(before.design);
+
+    const ids = new Set(m.diagnostics.map((d) => d.id));
+    expect(ids.has("no-physical-sidewalk")).toBe(true);
+    expect(ids.has("missing-refuge-island")).toBe(true);
+    expect(ids.has("wide-motor-lane")).toBe(true);
+    expect(m.maxConsecutiveMotorLanes).toBe(4);
+  });
+
+  it("shows human-centered 20m redesign increases total PPHPD and shortens crossing exposure", () => {
+    const before = evaluateStreet(STREET_PRESETS.find((p) => p.id === "khh-20m-before")!.design);
+    const after = evaluateStreet(STREET_PRESETS.find((p) => p.id === "khh-20m-after")!.design);
+
+    expect(after.capacityPphpd.total).toBeGreaterThan(before.capacityPphpd.total);
+    expect(after.crossingTimeSeniorS).toBeLessThan(before.crossingTimeSeniorS);
+    expect(after.physicalSidewalkWidthM).toBeGreaterThanOrEqual(5);
+    expect(after.hasRefugeIsland).toBe(true);
+  });
+
+  it("reports row-overflow when segments exceed ROW width", () => {
+    const m = evaluateStreet({
+      name: "overflow",
+      rowWidthM: 12,
+      segments: [
+        { id: "a", kind: "motor-lane", widthM: 3.5 },
+        { id: "b", kind: "motor-lane", widthM: 3.5 },
+        { id: "c", kind: "motor-lane", widthM: 3.5 },
+        { id: "d", kind: "sidewalk", widthM: 2.5 },
+      ],
+    });
+    expect(m.remainingWidthM).toBe(-1);
+    expect(m.diagnostics.some((d) => d.id === "row-overflow")).toBe(true);
+  });
+});
