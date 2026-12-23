@@ -188,14 +188,18 @@ fn refuge_island_makes_crossing_two_stage() {
     let (stages, waiting, s) = run(&preset("khh-20m-before"));
     assert_eq!(stages, 1);
     assert_eq!((waiting, s.refuge_arrivals), (0, 0));
-    // 太窄的島不能停等。
+    // 1.5 m 剛好可停等；門檻調高後同一座島就不能停等。
     let mut narrow = preset("khh-20m-after");
     narrow
         .segments
         .iter_mut()
         .filter(|s| s.kind == K::RefugeIsland)
         .for_each(|s| s.width_m = 1.5);
-    assert_eq!(run(&narrow).0, 1);
+    assert_eq!(run(&narrow).0, 2);
+    let mut strict = sc(8.0);
+    strict.usable_refuge_min_m = 1.8;
+    let sim = Simulation::new(&narrow, &strict).unwrap();
+    assert_eq!(sim.network().crossing_stages(), 1);
 }
 
 #[test]

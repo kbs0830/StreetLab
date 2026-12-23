@@ -7,7 +7,9 @@ use crate::signal::{Phase, SignalState};
 use crate::sim::Simulation;
 use crate::social;
 
-/// 成人與高齡步速（m/s），沿用 `docs/MODEL.md` 的模型假設。
+/// 成人與高齡步速（m/s）。1.2 是《2022 年臺灣公路容量手冊》19.2.1 的號誌化路口第 15 百分位速率，
+/// 當成平均步速使用屬模型假設；0.8 用於高齡者也是模型假設（見 `docs/MODEL.md`）。
+/// 號誌設計用的 1.0 m/s 是計算閃光時間的規定，不是行人實際走多快。
 const ADULT_SPEED: f64 = 1.2;
 const SENIOR_SPEED: f64 = 0.8;
 /// 個人步速擾動比例。模型假設（未查證）。

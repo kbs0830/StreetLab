@@ -84,7 +84,7 @@ pub struct Scenario {
     pub traffic_side: TrafficSide,
     /// 以元件 id 覆寫車道方向（自動規則見 [`crate::network`]）。
     pub direction_overrides: BTreeMap<String, Direction>,
-    /// 庇護島要多寬才算可停等。
+    /// 庇護島要多寬才算可停等。預設取《市區道路及附屬工程設計規範》15.2.5 的「1.5 公尺以上為宜」。
     pub usable_refuge_min_m: f64,
     pub signal: SignalPlan,
     pub demand: Demand,
@@ -109,7 +109,7 @@ impl Default for Scenario {
             speed_limit_kmh: 50.0,
             traffic_side: TrafficSide::Right,
             direction_overrides: BTreeMap::new(),
-            usable_refuge_min_m: 1.8,
+            usable_refuge_min_m: 1.5,
             signal: SignalPlan::default(),
             demand: Demand::default(),
             bus_stop_before_line_m: None,
