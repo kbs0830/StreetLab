@@ -1,33 +1,88 @@
 "use client";
 
-import { compareMetrics } from "@/domain/compare";
+import { useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { CUSTOM_BASELINE_ID } from "@/domain/baseline";
+import { buildDeltaTiles } from "@/domain/compare";
 import { STREET_PRESETS } from "@/domain/presets";
 import type { StreetDesign, StreetMetrics } from "@/domain/types";
 import { StreetCrossSectionSvg } from "./StreetCrossSectionSvg";
 
+export const BEFORE_SVG_ID = "streetlab-before-svg";
+export const AFTER_SVG_ID = "streetlab-after-svg";
+
 interface BeforeAfterPanelProps {
   baselineId: string;
   onBaselineChange: (id: string) => void;
+  customBaseline: StreetDesign | null;
+  onUseCurrentAsBaseline: () => void;
   baselineDesign: StreetDesign;
   baselineMetrics: StreetMetrics;
   currentDesign: StreetDesign;
   currentMetrics: StreetMetrics;
 }
 
-function fmtSigned(value: number, unit: string): string {
-  const prefix = value > 0 ? "+" : "";
-  return `${prefix}${value}${unit}`;
+type Side = "before" | "after";
+const SIDES: readonly Side[] = ["before", "after"];
+
+/** 與 Tailwind 的 lg 斷點一致：以上並排，以下改分頁 */
+const WIDE_QUERY = "(min-width: 64rem)";
+
+function subscribeWide(onChange: () => void) {
+  const mq = window.matchMedia(WIDE_QUERY);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
 }
 
 export function BeforeAfterPanel({
   baselineId,
   onBaselineChange,
+  customBaseline,
+  onUseCurrentAsBaseline,
   baselineDesign,
   baselineMetrics,
   currentDesign,
   currentMetrics,
 }: BeforeAfterPanelProps) {
-  const delta = compareMetrics(baselineMetrics, currentMetrics);
+  const tiles = buildDeltaTiles(baselineMetrics, currentMetrics);
+  const isWide = useSyncExternalStore(
+    subscribeWide,
+    () => window.matchMedia(WIDE_QUERY).matches,
+    () => true,
+  );
+  const [activeSide, setActiveSide] = useState<Side>("after");
+  const tabRefs = useRef<Partial<Record<Side, HTMLButtonElement | null>>>({});
+
+  function handleTabKey(event: KeyboardEvent) {
+    const index = SIDES.indexOf(activeSide);
+    const nextIndex = {
+      ArrowLeft: index - 1,
+      ArrowRight: index + 1,
+      Home: 0,
+      End: SIDES.length - 1,
+    }[event.key];
+    if (nextIndex === undefined) return;
+    event.preventDefault();
+    const next = SIDES[(nextIndex + SIDES.length) % SIDES.length]!;
+    setActiveSide(next);
+    tabRefs.current[next]?.focus();
+  }
+
+  const panels = {
+    before: {
+      tab: "改善前 Before",
+      badge: "BEFORE",
+      design: baselineDesign,
+      svgId: BEFORE_SVG_ID,
+      regionLabel: "改善前斷面圖（可左右捲動）",
+    },
+    after: {
+      tab: "改善後 After",
+      badge: "AFTER（編輯中）",
+      design: currentDesign,
+      svgId: AFTER_SVG_ID,
+      regionLabel: "改善後斷面圖（可左右捲動）",
+    },
+  };
 
   return (
     <section
@@ -41,106 +96,111 @@ export function BeforeAfterPanel({
             固定對照基準，量化目前編輯斷面帶來的運人效率與安全改善
           </p>
         </div>
-        <label className="flex items-center gap-2 text-xs">
-          <span className="text-(--muted)">對照基準（Before）</span>
-          <select
-            value={baselineId}
-            onChange={(e) => onBaselineChange(e.target.value)}
-            className="min-h-10 rounded-sm border border-(--field-border) bg-(--bg) px-2.5 text-xs text-(--text)"
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs">
+            <span className="text-(--muted)">對照基準（Before）</span>
+            <select
+              value={baselineId}
+              onChange={(e) => onBaselineChange(e.target.value)}
+              className="min-h-10 min-w-0 max-w-full rounded-sm border border-(--field-border) bg-(--bg) px-2.5 text-xs text-(--text)"
+            >
+              {customBaseline && (
+                <option value={CUSTOM_BASELINE_ID}>自訂：{customBaseline.name}</option>
+              )}
+              {STREET_PRESETS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  [{p.region}] {p.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            onClick={onUseCurrentAsBaseline}
+            className="min-h-10 rounded-sm border border-(--field-border) bg-(--bg) px-3 text-xs hover:border-(--accent)"
           >
-            {STREET_PRESETS.map((p) => (
-              <option key={p.id} value={p.id}>
-                [{p.region}] {p.label}
-              </option>
-            ))}
-          </select>
-        </label>
+            把目前設計設為對照基準
+          </button>
+        </div>
       </div>
 
       {/* 4 Delta KPI Tiles */}
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-sm border border-(--border) bg-(--bg) p-3.5">
-          <dt className="text-[11px] text-(--muted)">總運人量變化</dt>
-          <dd
-            className={`mt-1 font-mono text-lg font-medium ${
-              delta.capacityDelta >= 0 ? "text-(--accent)" : "text-(--warn)"
-            }`}
-          >
-            {delta.capacityDelta >= 0 ? "+" : ""}
-            {delta.capacityDelta.toLocaleString()}
-          </dd>
-          <p className="text-[11px] font-mono text-(--muted)">
-            {delta.capacityPct !== null
-              ? `${delta.capacityPct >= 0 ? "+" : ""}${delta.capacityPct}%`
-              : "—"}
-          </p>
-        </div>
-
-        <div className="rounded-sm border border-(--border) bg-(--bg) p-3.5">
-          <dt className="text-[11px] text-(--muted)">高齡過街時間變化</dt>
-          <dd
-            className={`mt-1 font-mono text-lg font-medium ${
-              delta.seniorCrossingDeltaS <= 0 ? "text-(--accent)" : "text-(--warn)"
-            }`}
-          >
-            {fmtSigned(delta.seniorCrossingDeltaS, "s")}
-          </dd>
-          <p className="text-[11px] font-mono text-(--muted)">
-            {baselineMetrics.crossingTimeSeniorS}s → {currentMetrics.crossingTimeSeniorS}s
-          </p>
-        </div>
-
-        <div className="rounded-sm border border-(--border) bg-(--bg) p-3.5">
-          <dt className="text-[11px] text-(--muted)">實體人行道變化</dt>
-          <dd
-            className={`mt-1 font-mono text-lg font-medium ${
-              delta.physicalSidewalkDeltaM >= 0 ? "text-(--accent)" : "text-(--warn)"
-            }`}
-          >
-            {fmtSigned(delta.physicalSidewalkDeltaM, "m")}
-          </dd>
-          <p className="text-[11px] font-mono text-(--muted)">
-            {baselineMetrics.physicalSidewalkWidthM}m → {currentMetrics.physicalSidewalkWidthM}m
-          </p>
-        </div>
-
-        <div className="rounded-sm border border-(--border) bg-(--bg) p-3.5">
-          <dt className="text-[11px] text-(--muted)">安全警告數變化</dt>
-          <dd
-            className={`mt-1 font-mono text-lg font-medium ${
-              delta.warningCountDelta <= 0 ? "text-(--accent)" : "text-(--warn)"
-            }`}
-          >
-            {fmtSigned(delta.warningCountDelta, " 項")}
-          </dd>
-          <p className="text-[11px] font-mono text-(--muted)">
-            {baselineMetrics.diagnostics.filter((d) => d.severity !== "info").length} →{" "}
-            {currentMetrics.diagnostics.filter((d) => d.severity !== "info").length} 項
-          </p>
-        </div>
+        {tiles.map((tile) => (
+          <div key={tile.id} className="rounded-sm border border-(--border) bg-(--bg) p-3.5">
+            <dt className="text-[11px] text-(--muted)">{tile.label}</dt>
+            <dd
+              className={`mt-1 font-mono text-lg font-medium ${
+                tile.improved ? "text-(--accent)" : "text-(--warn)"
+              }`}
+            >
+              {tile.value}
+            </dd>
+            <dd className="text-[11px] font-mono text-(--muted)">{tile.detail}</dd>
+          </div>
+        ))}
       </dl>
 
-      {/* Side-by-side compact SVG cross sections */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-sm border border-(--border) bg-(--bg) p-3 min-w-0 space-y-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-mono text-[11px] text-(--muted)">BEFORE</span>
-            <span className="font-medium">{baselineDesign.name}</span>
-          </div>
-          <div role="region" aria-label="改善前斷面圖（可左右捲動）" tabIndex={0} className="overflow-x-auto">
-            <StreetCrossSectionSvg design={baselineDesign} compact />
-          </div>
+      {!isWide && (
+        <div role="tablist" aria-label="改善前後斷面圖" className="flex gap-2">
+          {SIDES.map((side) => (
+            <button
+              key={side}
+              ref={(el) => {
+                tabRefs.current[side] = el;
+              }}
+              type="button"
+              role="tab"
+              id={`compare-tab-${side}`}
+              aria-selected={activeSide === side}
+              aria-controls={`compare-panel-${side}`}
+              tabIndex={activeSide === side ? 0 : -1}
+              onClick={() => setActiveSide(side)}
+              onKeyDown={handleTabKey}
+              className={`min-h-11 flex-1 rounded-sm border px-3 text-xs font-medium ${
+                activeSide === side
+                  ? "border-(--accent) bg-(--accent) text-(--bg)"
+                  : "border-(--field-border) bg-(--bg) text-(--text)"
+              }`}
+            >
+              {panels[side].tab}
+            </button>
+          ))}
         </div>
+      )}
 
-        <div className="rounded-sm border border-(--accent) bg-(--bg) p-3 min-w-0 space-y-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-mono text-[11px] text-(--accent)">AFTER（編輯中）</span>
-            <span className="font-medium">{currentDesign.name}</span>
-          </div>
-          <div role="region" aria-label="改善後斷面圖（可左右捲動）" tabIndex={0} className="overflow-x-auto">
-            <StreetCrossSectionSvg design={currentDesign} compact />
-          </div>
-        </div>
+      {/* lg 以上並排；以下一次顯示一張 */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {SIDES.map((side) => {
+          const panel = panels[side];
+          const isAfter = side === "after";
+          return (
+            <div
+              key={side}
+              id={`compare-panel-${side}`}
+              role={isWide ? undefined : "tabpanel"}
+              aria-labelledby={isWide ? undefined : `compare-tab-${side}`}
+              hidden={!isWide && activeSide !== side}
+              className={`rounded-sm border bg-(--bg) p-3 min-w-0 space-y-2 ${
+                isAfter ? "border-(--accent)" : "border-(--border)"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span
+                  className={`shrink-0 font-mono text-[11px] ${
+                    isAfter ? "text-(--accent)" : "text-(--muted)"
+                  }`}
+                >
+                  {panel.badge}
+                </span>
+                <span className="min-w-0 font-medium wrap-anywhere">{panel.design.name}</span>
+              </div>
+              <div role="region" aria-label={panel.regionLabel} tabIndex={0} className="overflow-x-auto">
+                <StreetCrossSectionSvg svgId={panel.svgId} design={panel.design} compact />
+              </div>
+            </div>
+          );
+        })}
       </div>
     </section>
   );

@@ -26,11 +26,11 @@ export function MetricsDashboard({
       <div className="space-y-6 lg:col-span-7">
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-sm border border-(--border) bg-(--surface) p-4">
-            <dt className="text-xs text-(--muted)">估算總運人量</dt>
+            <dt className="text-xs text-(--muted)">估算運人量（雙向合計）</dt>
             <dd className="mt-1 font-mono text-xl font-medium text-(--accent)">
-              {metrics.capacityPphpd.total.toLocaleString()}
+              {metrics.capacityPphpd.total.toLocaleString("en-US")}
             </dd>
-            <p className="mt-0.5 text-[11px] text-(--muted)">人／小時（PPHPD）</p>
+            <p className="mt-0.5 text-[11px] text-(--muted)">人／小時</p>
           </div>
           <div className="rounded-sm border border-(--border) bg-(--surface) p-4">
             <dt className="text-xs text-(--muted)">實體人行道</dt>
@@ -73,7 +73,7 @@ export function MetricsDashboard({
             <div>
               <h2 className="text-sm font-medium">空間效率對比 · Space vs. People</h2>
               <p className="text-xs text-(--muted)">
-                比較各運具「佔用多少路寬」與「貢獻多少每小時運人量」
+                比較各運具「佔用多少路寬」與「貢獻多少每小時運人量（雙向合計）」
               </p>
             </div>
             <button
@@ -93,7 +93,7 @@ export function MetricsDashboard({
                   <span className="font-mono text-[11px] text-(--muted)">
                     路寬 {row.widthM}m（{row.widthSharePct}%）→{" "}
                     <strong className="text-(--text)">
-                      {row.capacityPphpd.toLocaleString()} 人／時（{row.capacitySharePct}%）
+                      {row.capacityPphpd.toLocaleString("en-US")} 人／時（{row.capacitySharePct}%）
                     </strong>
                   </span>
                 </div>
@@ -128,7 +128,7 @@ export function MetricsDashboard({
                 調整尖峰雙向行人需求（觀察 Pedestrian LOS 變化）
               </span>
               <span className="font-mono font-medium">
-                {peakPedFlowPph.toLocaleString()} 人／小時 → LOS {metrics.pedestrianLos}
+                {peakPedFlowPph.toLocaleString("en-US")} 人／小時 → LOS {metrics.pedestrianLos}
               </span>
             </label>
             <input

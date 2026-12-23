@@ -369,6 +369,7 @@ export function StreetCrossSectionSvg({
             {/* Interactive hover/selection tint */}
             {isSelected && (
               <rect
+                data-sel="tint"
                 x={x + 1}
                 y={18}
                 width={Math.max(0, segW - 2)}
@@ -380,6 +381,7 @@ export function StreetCrossSectionSvg({
 
             {/* Ground / curb slab */}
             <rect
+              data-sel={isSelected ? "slab" : undefined}
               x={x}
               y={topY}
               width={segW}
@@ -404,6 +406,7 @@ export function StreetCrossSectionSvg({
 
             {/* Dimension tick & label */}
             <line
+              data-sel={isSelected ? "dim" : undefined}
               x1={x + 2}
               y1={GROUND_Y + 22}
               x2={x + segW - 2}
@@ -412,6 +415,7 @@ export function StreetCrossSectionSvg({
               strokeWidth={isSelected ? 1.4 : 0.9}
             />
             <text
+              data-sel={isSelected ? "label" : undefined}
               x={cx}
               y={GROUND_Y + 35}
               textAnchor="middle"

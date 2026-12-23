@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addSegment,
+  buildDeltaTiles,
   compareMetrics,
   computeModeEfficiency,
   mirrorLeftHalf,
@@ -84,5 +85,33 @@ describe("segment editing ops", () => {
       ["motor-lane", 3.0],
       ["sidewalk", 2.5],
     ]);
+  });
+});
+
+function metricsFor(sidewalkM: number) {
+  return evaluateStreet({
+    name: "t",
+    rowWidthM: 20,
+    segments: [
+      ...(sidewalkM > 0 ? [{ id: "a", kind: "sidewalk" as const, widthM: sidewalkM }] : []),
+      { id: "b", kind: "motor-lane" as const, widthM: 3 },
+    ],
+  });
+}
+
+function sidewalkTile(before: number, after: number) {
+  return buildDeltaTiles(metricsFor(before), metricsFor(after)).find((t) => t.id === "sidewalk")!;
+}
+
+describe("sidewalk percentage and delta tiles", () => {
+  it("shows the percentage change", () => {
+    expect(compareMetrics(metricsFor(2), metricsFor(3)).physicalSidewalkPct).toBe(50);
+    expect(sidewalkTile(2, 3).detail).toBe("+50% · 2m → 3m");
+  });
+
+  it("never invents a percentage from a zero baseline", () => {
+    expect(compareMetrics(metricsFor(0), metricsFor(3)).physicalSidewalkPct).toBeNull();
+    expect(sidewalkTile(0, 3)).toMatchObject({ value: "+3m", detail: "原本沒有 · 0m → 3m" });
+    expect(sidewalkTile(0, 0).detail).toBe("原本沒有，目前也沒有");
   });
 });

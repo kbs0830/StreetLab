@@ -16,6 +16,8 @@ export interface ComparisonDelta {
   seniorCrossingDeltaS: number;
   adultCrossingDeltaS: number;
   physicalSidewalkDeltaM: number;
+  /** 基準沒有實體人行道時百分比無定義，回 null */
+  physicalSidewalkPct: number | null;
   warningCountDelta: number;
 }
 
@@ -96,8 +98,77 @@ export function compareMetrics(
     physicalSidewalkDeltaM: round2(
       after.physicalSidewalkWidthM - before.physicalSidewalkWidthM,
     ),
+    physicalSidewalkPct:
+      before.physicalSidewalkWidthM > 0
+        ? round1(
+            ((after.physicalSidewalkWidthM - before.physicalSidewalkWidthM) /
+              before.physicalSidewalkWidthM) *
+              100,
+          )
+        : null,
     warningCountDelta: afterWarn - beforeWarn,
   };
+}
+
+interface DeltaTile {
+  id: "capacity" | "crossing" | "sidewalk" | "warnings";
+  label: string;
+  value: string;
+  detail: string;
+  improved: boolean;
+}
+
+function signed(value: number): string {
+  return `${value > 0 ? "+" : ""}${value.toLocaleString("en-US")}`;
+}
+
+function warningCount(metrics: StreetMetrics): number {
+  return metrics.diagnostics.filter((d) => d.severity !== "info").length;
+}
+
+/** 前後對照的四個重點數字；畫面與 PNG 圖卡共用同一份文字 */
+export function buildDeltaTiles(before: StreetMetrics, after: StreetMetrics): DeltaTile[] {
+  const d = compareMetrics(before, after);
+  const sidewalkRange = `${before.physicalSidewalkWidthM}m → ${after.physicalSidewalkWidthM}m`;
+  const sidewalkDetail =
+    d.physicalSidewalkPct !== null
+      ? `${signed(d.physicalSidewalkPct)}% · ${sidewalkRange}`
+      : after.physicalSidewalkWidthM > 0
+        ? `原本沒有 · ${sidewalkRange}`
+        : "原本沒有，目前也沒有";
+  const capacityRange = `${before.capacityPphpd.total.toLocaleString("en-US")} → ${after.capacityPphpd.total.toLocaleString("en-US")}`;
+
+  return [
+    {
+      id: "capacity",
+      label: "總運人量變化（雙向合計）",
+      value: signed(d.capacityDelta),
+      detail:
+        d.capacityPct !== null ? `${signed(d.capacityPct)}% · ${capacityRange}` : capacityRange,
+      improved: d.capacityDelta >= 0,
+    },
+    {
+      id: "crossing",
+      label: "高齡過街時間變化",
+      value: `${signed(d.seniorCrossingDeltaS)}s`,
+      detail: `${before.crossingTimeSeniorS}s → ${after.crossingTimeSeniorS}s`,
+      improved: d.seniorCrossingDeltaS <= 0,
+    },
+    {
+      id: "sidewalk",
+      label: "實體人行道變化",
+      value: `${signed(d.physicalSidewalkDeltaM)}m`,
+      detail: sidewalkDetail,
+      improved: d.physicalSidewalkDeltaM >= 0,
+    },
+    {
+      id: "warnings",
+      label: "安全警告數變化",
+      value: `${signed(d.warningCountDelta)} 項`,
+      detail: `${warningCount(before)} → ${warningCount(after)} 項`,
+      improved: d.warningCountDelta <= 0,
+    },
+  ];
 }
 
 /**

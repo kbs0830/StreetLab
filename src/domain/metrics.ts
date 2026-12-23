@@ -5,6 +5,7 @@ import type {
   PedestrianLos,
   StreetDesign,
   StreetMetrics,
+  StreetSegment,
 } from "./types";
 
 const ADULT_WALK_SPEED_MPS = 1.2;
@@ -14,6 +15,10 @@ const ROUND_EPSILON = 1e-6;
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+function isRoadway(segment: StreetSegment): boolean {
+  return !SEGMENT_CATALOG[segment.kind].isPedestrianSpace;
 }
 
 function classifyPedestrianLos(
@@ -65,7 +70,11 @@ export function evaluateStreet(
     total: 0,
   };
 
-  for (const segment of design.segments) {
+  // 斷面最左／最右緣連續的行人空間（含標線型人行道）是起訖點，不算進穿越距離
+  const firstRoadway = design.segments.findIndex(isRoadway);
+  const lastRoadway = design.segments.findLastIndex(isRoadway);
+
+  for (const [index, segment] of design.segments.entries()) {
     const spec = SEGMENT_CATALOG[segment.kind];
     usedWidthM += segment.widthM;
 
@@ -103,6 +112,8 @@ export function evaluateStreet(
 
     // 行人一次需跨越的連續非行人／非庇護島寬度
     const isSafePauseZone =
+      index < firstRoadway ||
+      index > lastRoadway ||
       spec.isPhysicalSidewalk ||
       segment.kind === "refuge-island" ||
       segment.kind === "arcade";

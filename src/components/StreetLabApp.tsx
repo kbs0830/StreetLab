@@ -2,6 +2,7 @@
 
 import { parseAsString, useQueryStates } from "nuqs";
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { CUSTOM_BASELINE_ID, resolveBaseline } from "@/domain/baseline";
 import {
   addSegment,
   mirrorLeftHalf,
@@ -10,12 +11,16 @@ import {
   resizeSegment,
   withStableIds,
 } from "@/domain/compare";
-import { downloadPngShareCard, downloadSvgFile } from "@/domain/export-card";
+import {
+  downloadPngCompareCard,
+  downloadPngShareCard,
+  downloadSvgFile,
+} from "@/domain/export-card";
 import { evaluateStreet } from "@/domain/metrics";
 import { DEFAULT_PRESET, STREET_PRESETS } from "@/domain/presets";
 import type { SegmentKind, StreetDesign } from "@/domain/types";
 import { decodeStreetParams, encodeStreetParams } from "@/domain/url-codec";
-import { BeforeAfterPanel } from "./BeforeAfterPanel";
+import { AFTER_SVG_ID, BEFORE_SVG_ID, BeforeAfterPanel } from "./BeforeAfterPanel";
 import { DraftInput } from "./DraftInput";
 import { MetricsDashboard } from "./MetricsDashboard";
 import { ModelReferenceModal } from "./ModelReferenceModal";
@@ -29,6 +34,9 @@ const queryParsers = {
   s: parseAsString,
   name: parseAsString,
   cmp: parseAsString,
+  bw: parseAsString,
+  bs: parseAsString,
+  bn: parseAsString,
 };
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
@@ -72,9 +80,11 @@ export function StreetLabApp() {
   const isDark = theme === "auto" ? systemDark : theme === "dark";
   const [lastPresetId, setLastPresetId] = useState(DEFAULT_PRESET.id);
 
-  const compareEnabled = Boolean(params.cmp);
-  const baselinePreset =
-    STREET_PRESETS.find((p) => p.id === params.cmp) ?? STREET_PRESETS[0]!;
+  const baseline = useMemo(
+    () => resolveBaseline({ cmp: params.cmp, bw: params.bw, bs: params.bs, bn: params.bn }),
+    [params.cmp, params.bw, params.bs, params.bn],
+  );
+  const compareEnabled = baseline.enabled;
 
   const metrics = useMemo(
     () => evaluateStreet(design, { peakPedFlowPph }),
@@ -82,8 +92,8 @@ export function StreetLabApp() {
   );
 
   const baselineMetrics = useMemo(
-    () => evaluateStreet(baselinePreset.design, { peakPedFlowPph }),
-    [baselinePreset.design, peakPedFlowPph],
+    () => evaluateStreet(baseline.design, { peakPedFlowPph }),
+    [baseline.design, peakPedFlowPph],
   );
 
   function commitDesign(next: StreetDesign) {
@@ -140,6 +150,25 @@ export function StreetLabApp() {
     setStatusMsg("已依左半段左右對稱鏡像");
   }
 
+  function toggleCompare() {
+    void setParams(
+      compareEnabled
+        ? { cmp: null, bw: null, bs: null, bn: null }
+        : { cmp: STREET_PRESETS[0]!.id },
+    );
+  }
+
+  function handleUseCurrentAsBaseline() {
+    const encoded = encodeStreetParams(design);
+    void setParams({
+      cmp: CUSTOM_BASELINE_ID,
+      bw: encoded.w,
+      bs: encoded.s,
+      bn: design.name,
+    });
+    setStatusMsg("已把目前設計設為對照基準");
+  }
+
   async function handleCopyLink() {
     try {
       await navigator.clipboard.writeText(window.location.href);
@@ -159,8 +188,23 @@ export function StreetLabApp() {
   async function handleDownloadPng() {
     const el = document.getElementById(MAIN_SVG_ID);
     if (!(el instanceof SVGSVGElement)) return;
+    const filename = `streetlab-${design.rowWidthM}m.png`;
     try {
-      await downloadPngShareCard(el, design, metrics, `streetlab-${design.rowWidthM}m.png`);
+      const beforeEl = document.getElementById(BEFORE_SVG_ID);
+      const afterEl = document.getElementById(AFTER_SVG_ID);
+      if (
+        compareEnabled &&
+        beforeEl instanceof SVGSVGElement &&
+        afterEl instanceof SVGSVGElement
+      ) {
+        await downloadPngCompareCard(
+          { svgEl: beforeEl, design: baseline.design, metrics: baselineMetrics },
+          { svgEl: afterEl, design, metrics },
+          filename,
+        );
+      } else {
+        await downloadPngShareCard(el, design, metrics, filename);
+      }
       setStatusMsg("已匯出 2× 高解析 PNG 分享圖卡");
     } catch {
       setStatusMsg("PNG 圖卡匯出失敗，請稍後再試");
@@ -185,16 +229,14 @@ export function StreetLabApp() {
             街道路權分配與運人效率試算
           </h1>
           <p className="max-w-2xl text-xs leading-relaxed text-(--muted) sm:text-sm">
-            免登入、網址即設計稿。調整台灣都市常見路權配置，即時對照運人容量（PPHPD）、行人服務水準與過街安全。
+            免登入、網址即設計稿。調整台灣都市常見路權配置，即時對照運人容量（雙向合計，人／小時）、行人服務水準與過街安全。
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() =>
-              void setParams({ cmp: compareEnabled ? null : STREET_PRESETS[0]!.id })
-            }
+            onClick={toggleCompare}
             aria-pressed={compareEnabled}
             className={`min-h-10 rounded-sm border px-3 text-xs font-medium transition-colors ${
               compareEnabled
@@ -248,6 +290,11 @@ export function StreetLabApp() {
       {hasInvalidQuery && (
         <p className="rounded-sm border border-(--warn) bg-(--warn-lt) px-3.5 py-2 text-xs text-(--text)">
           網址中的斷面參數格式無效，已自動退回預設模板。
+        </p>
+      )}
+      {baseline.invalid && (
+        <p className="rounded-sm border border-(--warn) bg-(--warn-lt) px-3.5 py-2 text-xs text-(--text)">
+          網址中的對照基準參數格式無效，已自動退回預設模板。
         </p>
       )}
 
@@ -333,9 +380,11 @@ export function StreetLabApp() {
       {/* Optional Before / After comparison */}
       {compareEnabled && (
         <BeforeAfterPanel
-          baselineId={baselinePreset.id}
+          baselineId={baseline.id}
+          customBaseline={baseline.custom}
+          onUseCurrentAsBaseline={handleUseCurrentAsBaseline}
           onBaselineChange={(id) => void setParams({ cmp: id })}
-          baselineDesign={baselinePreset.design}
+          baselineDesign={baseline.design}
           baselineMetrics={baselineMetrics}
           currentDesign={design}
           currentMetrics={metrics}

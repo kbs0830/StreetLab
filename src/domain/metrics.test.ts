@@ -61,3 +61,41 @@ describe("evaluateStreet", () => {
     expect(m.diagnostics.some((d) => d.id === "row-overflow")).toBe(true);
   });
 });
+
+function crossing(segments: StreetDesign["segments"]) {
+  return evaluateStreet({ name: "x", rowWidthM: 20, segments }).maxContinuousCrossingM;
+}
+
+describe("crossing distance", () => {
+  it("excludes painted sidewalks at both outer edges (20 m preset is 17 m)", () => {
+    const m = evaluateStreet(STREET_PRESETS.find((p) => p.id === "khh-20m-before")!.design);
+    expect(m.maxContinuousCrossingM).toBe(17);
+    expect(m.crossingTimeSeniorS).toBe(21.25);
+  });
+
+  it("excludes a whole contiguous pedestrian run at an edge", () => {
+    expect(
+      crossing([
+        { id: "a", kind: "arcade", widthM: 2 },
+        { id: "b", kind: "marked-sidewalk", widthM: 1.5 },
+        { id: "c", kind: "motor-lane", widthM: 3 },
+        { id: "d", kind: "marked-sidewalk", widthM: 1 },
+        { id: "e", kind: "marked-sidewalk", widthM: 1 },
+      ]),
+    ).toBe(3);
+  });
+
+  it("still counts painted sidewalk in the middle of the street", () => {
+    expect(
+      crossing([
+        { id: "a", kind: "motor-lane", widthM: 3 },
+        { id: "b", kind: "marked-sidewalk", widthM: 1.5 },
+        { id: "c", kind: "motor-lane", widthM: 3 },
+      ]),
+    ).toBe(7.5);
+  });
+
+  it("is zero when the street is all pedestrian space", () => {
+    expect(crossing([{ id: "a", kind: "marked-sidewalk", widthM: 3 }])).toBe(0);
+  });
+});

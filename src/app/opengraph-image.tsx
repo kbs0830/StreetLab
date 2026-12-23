@@ -35,7 +35,7 @@ export default function OpenGraphImage() {
             StreetLab TW
           </div>
           <div style={{ fontSize: 28, color: "#5f5f5a" }}>
-            Interactive Cross-Section Editor · PPHPD · Pedestrian LOS · TW / JP / NL
+            Cross-Section Editor · Two-way People/Hour · Pedestrian LOS · TW / JP / NL
           </div>
         </div>
 
