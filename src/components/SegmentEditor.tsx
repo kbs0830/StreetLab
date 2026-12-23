@@ -247,9 +247,9 @@ export function SegmentEditor({
                       removeAndKeepFocus(index);
                     }}
                     data-remove-id={seg.id}
-                    disabled={design.segments.length <= 1}
+                    aria-disabled={design.segments.length <= 1}
                     aria-label={`刪除第 ${index + 1} 段 ${spec.zh}`}
-                    className="min-h-8 min-w-8 rounded-sm border border-(--border) bg-(--bg) text-xs text-(--muted) hover:border-(--warn) hover:text-(--warn) disabled:opacity-40"
+                    className="min-h-8 min-w-8 rounded-sm border border-(--border) bg-(--bg) text-xs text-(--muted) hover:border-(--warn) hover:text-(--warn) aria-disabled:opacity-35"
                   >
                     ×
                   </button>

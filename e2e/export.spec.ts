@@ -28,4 +28,11 @@ test.describe("匯出", () => {
     // IHDR：寬高為 2 倍的 1200×630
     expect([data.readUInt32BE(16), data.readUInt32BE(20)]).toEqual([2400, 1260]);
   });
+
+  test("對照模式的 PNG 圖卡含前後兩張斷面（高度比單張版高）", async ({ page }) => {
+    await gotoApp(page, "/?cmp=khh-20m-before");
+    const { data } = await download(page, "匯出 PNG 圖卡");
+    expect(data.readUInt32BE(16)).toBe(2400);
+    expect(data.readUInt32BE(20)).toBeGreaterThan(1260);
+  });
 });

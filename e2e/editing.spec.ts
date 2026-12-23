@@ -178,6 +178,45 @@ test.describe("前後對照", () => {
   });
 });
 
+test.describe("自訂對照基準", () => {
+  test("把目前設計設為基準後，重新整理仍還原", async ({ page }) => {
+    await gotoApp(page, `${FOUR}&name=Baseline&cmp=khh-20m-before`);
+    const region = compareRegion(page);
+    await region.getByRole("button", { name: "把目前設計設為對照基準" }).click();
+    await expect.poll(() => urlParam(page, "bs")).toBe("sw:2.5,bf:0.75,ml:3,cz:2");
+
+    // 之後再改設計，基準不能跟著變
+    await page.getByRole("button", { name: /^加寬 實體人行道/ }).click();
+    await expectSegments(page, ["sw:2.75", "bf:0.75", "ml:3", "cz:2"]);
+    await page.reload();
+
+    await expect(region.getByRole("combobox")).toHaveValue("custom");
+    expect(urlParam(page, "bs")).toBe("sw:2.5,bf:0.75,ml:3,cz:2");
+    await expect(region.getByText("+10% · 2.5m → 2.75m")).toBeVisible();
+  });
+
+  test("基準參數無效時退回模板並提示", async ({ page }) => {
+    await gotoApp(page, "/?cmp=custom&bw=20&bs=zz:9");
+    await expect(page.getByText("網址中的對照基準參數格式無效")).toBeVisible();
+    await expect(compareRegion(page).getByRole("combobox")).toHaveValue("khh-20m-before");
+  });
+
+  test("窄螢幕分頁可用方向鍵切換", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "寬螢幕並排顯示，沒有分頁");
+    await gotoApp(page, "/?cmp=khh-20m-before");
+    const region = compareRegion(page);
+    const before = region.getByRole("tab", { name: /Before/ });
+    const after = region.getByRole("tab", { name: /After/ });
+    await after.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(before).toBeFocused();
+    await expect(before).toHaveAttribute("aria-selected", "true");
+    await expect(region.getByRole("tabpanel")).toHaveCount(1);
+    await page.keyboard.press("End");
+    await expect(after).toBeFocused();
+  });
+});
+
 test.describe("深淺色切換", () => {
   test("系統為深色時可切到淺色再切回", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "dark" });

@@ -30,25 +30,25 @@ export function MetricsDashboard({
             <dd className="mt-1 font-mono text-xl font-medium text-(--accent)">
               {metrics.capacityPphpd.total.toLocaleString("en-US")}
             </dd>
-            <p className="mt-0.5 text-[11px] text-(--muted)">人／小時</p>
+            <dd className="mt-0.5 text-[11px] text-(--muted)">人／小時</dd>
           </div>
           <div className="rounded-sm border border-(--border) bg-(--surface) p-4">
             <dt className="text-xs text-(--muted)">實體人行道</dt>
             <dd className="mt-1 font-mono text-xl font-medium">
               {metrics.physicalSidewalkWidthM.toFixed(2)}m
             </dd>
-            <p className="mt-0.5 text-[11px] text-(--muted)">
+            <dd className="mt-0.5 text-[11px] text-(--muted)">
               全人行空間 {metrics.pedestrianWidthM.toFixed(2)}m
-            </p>
+            </dd>
           </div>
           <div className="rounded-sm border border-(--border) bg-(--surface) p-4">
             <dt className="text-xs text-(--muted)">高齡過街秒數</dt>
             <dd className="mt-1 font-mono text-xl font-medium">
               {metrics.crossingTimeSeniorS}s
             </dd>
-            <p className="mt-0.5 text-[11px] text-(--muted)">
+            <dd className="mt-0.5 text-[11px] text-(--muted)">
               成人 {metrics.crossingTimeAdultS}s（{metrics.maxContinuousCrossingM}m）
-            </p>
+            </dd>
           </div>
           <div className="rounded-sm border border-(--border) bg-(--surface) p-4">
             <dt className="text-xs text-(--muted)">行人服務水準</dt>
@@ -61,9 +61,9 @@ export function MetricsDashboard({
             >
               LOS {metrics.pedestrianLos}
             </dd>
-            <p className="mt-0.5 text-[11px] text-(--muted)">
+            <dd className="mt-0.5 text-[11px] text-(--muted)">
               尖峰 {peakPedFlowPph} 人／時
-            </p>
+            </dd>
           </div>
         </dl>
 
