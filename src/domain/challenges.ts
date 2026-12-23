@@ -138,6 +138,7 @@ export const CHALLENGES: readonly Challenge[] = [
         },
       },
       seniorCrossing(12),
+      fireAccess,
       {
         label: `單向最大運人量 ${PPHPD_TARGET_20M.toLocaleString("en-US")} 以上（現況的 1.3 倍）`,
         check: ({ metrics }) => ({
