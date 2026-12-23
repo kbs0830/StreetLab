@@ -9,3 +9,6 @@ next-env.d.ts
 playwright-report/
 test-results/
 blob-report/
+
+# Rust 模擬核心的建置產物
+sim/target/

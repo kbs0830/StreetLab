@@ -1,0 +1,16 @@
+# 決定性守門：std 的超越函數在不同平台可能差最後幾位，一律改用 libm。
+disallowed-methods = [
+  { path = "f64::exp", reason = "用 libm::exp" },
+  { path = "f64::ln", reason = "用 libm::log" },
+  { path = "f64::log", reason = "用 libm" },
+  { path = "f64::powf", reason = "用 libm::pow" },
+  { path = "f64::powi", reason = "用乘法展開" },
+  { path = "f64::sin", reason = "用 libm::sin" },
+  { path = "f64::cos", reason = "用 libm::cos" },
+  { path = "f64::hypot", reason = "用 sqrt(x*x+y*y)" },
+  { path = "f64::mul_add", reason = "融合乘加在不同平台可能不一致" },
+]
+disallowed-types = [
+  { path = "std::collections::HashMap", reason = "迭代順序不固定，用 BTreeMap" },
+  { path = "std::collections::HashSet", reason = "迭代順序不固定，用 BTreeSet" },
+]
