@@ -28,4 +28,13 @@ describe("parseOgDesign", () => {
     expect(parseOgDesign("999", s, undefined)).toBeNull();
     expect(parseOgDesign("12", "sw:2.5,".repeat(200), undefined)).toBeNull();
   });
+
+  it("falls back to preset only when w/s are not usable", () => {
+    const og = parseOgDesign(undefined, undefined, undefined, "khh-20m-after");
+    expect(og?.design.name).toBe("高雄 20m 人本改善版");
+    expect(new URLSearchParams(og?.query).get("w")).toBe("20");
+    expect(parseOgDesign("12", s, undefined, "khh-20m-after")?.design.rowWidthM).toBe(12);
+    expect(parseOgDesign(undefined, undefined, undefined, "constructor")).toBeNull();
+    expect(parseOgDesign(undefined, undefined, undefined, ["khh-20m-after"])).toBeNull();
+  });
 });

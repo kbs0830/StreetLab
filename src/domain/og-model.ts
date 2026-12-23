@@ -1,3 +1,4 @@
+import { STREET_PRESETS } from "./presets";
 import { decodeStreetParams, encodeStreetParams } from "./url-codec";
 import type { StreetDesign } from "./types";
 
@@ -18,11 +19,20 @@ export function parseOgDesign(
   w: unknown,
   s: unknown,
   name: unknown,
+  preset?: unknown,
 ): OgDesign | null {
-  if (typeof w !== "string" || typeof s !== "string" || s.length > MAX_S_LENGTH) return null;
-  const rawName = typeof name === "string" ? name.slice(0, 80) : "";
-  const design = decodeStreetParams(w, s, rawName || "自訂斷面");
-  if (!design) return null;
+  let rawName = typeof name === "string" ? name.slice(0, 80) : "";
+  let design =
+    typeof w === "string" && typeof s === "string" && s.length <= MAX_S_LENGTH
+      ? decodeStreetParams(w, s, rawName || "自訂斷面")
+      : null;
+  if (!design) {
+    // 深層連結只給 preset=<模板 id> 時，與畫面顯示同一個模板
+    const found = STREET_PRESETS.find((p) => p.id === preset);
+    if (!found) return null;
+    rawName = rawName.trim() || found.design.name;
+    design = { ...found.design, name: rawName };
+  }
 
   const trimmed = rawName.trim();
   const latinName = /^[\x20-\x7E]+$/.test(trimmed)

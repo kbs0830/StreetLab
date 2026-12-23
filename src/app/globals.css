@@ -67,3 +67,97 @@
     animation-duration: 0.01ms !important;
   }
 }
+
+/* 列印版評估報告（components/PrintReport.tsx）；畫面上不顯示 */
+@page {
+  size: A4;
+  margin: 14mm;
+}
+
+@media print {
+  /* 深色模式下列印也用淺色；底色要照印，斷面圖靠它分辨元件 */
+  :root,
+  :root[data-theme="dark"] {
+    color-scheme: light;
+    --bg: #ffffff;
+    --svg-bg: #ffffff;
+  }
+
+  body {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .print-report {
+    font-size: 9.5pt;
+    line-height: 1.5;
+
+    h1 {
+      font-size: 18pt;
+      font-weight: 600;
+    }
+
+    h2 {
+      margin: 5mm 0 2mm;
+      border-bottom: 1px solid var(--field-border);
+      font-size: 11.5pt;
+      font-weight: 600;
+      break-after: avoid;
+    }
+
+    ul {
+      list-style: disc;
+      padding-left: 5mm;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th,
+    td {
+      border: 1px solid var(--field-border);
+      padding: 1mm 2mm;
+      text-align: left;
+      font-weight: 400;
+    }
+
+    thead th,
+    .report-total > * {
+      font-weight: 600;
+    }
+
+    tr,
+    li,
+    .report-block {
+      break-inside: avoid;
+    }
+
+    .report-kicker,
+    .report-note {
+      color: var(--muted);
+      font-size: 8pt;
+    }
+
+    .report-url {
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 7.5pt;
+      overflow-wrap: anywhere;
+    }
+
+    .report-footer {
+      display: flex;
+      gap: 5mm;
+      margin-top: 6mm;
+      border-top: 1px solid var(--field-border);
+      padding-top: 4mm;
+    }
+
+    .report-qr {
+      width: 56mm;
+      height: 56mm;
+      flex: none;
+    }
+  }
+}

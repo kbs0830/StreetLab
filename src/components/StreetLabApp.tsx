@@ -20,21 +20,24 @@ import {
   downloadSvgFile,
   type CardTheme,
 } from "@/domain/export-card";
+import { resolveDesign } from "@/domain/deep-link";
 import { evaluateStreet } from "@/domain/metrics";
 import { DEFAULT_MODEL_PARAMS, hasCustomParams, type ModelParams } from "@/domain/model-params";
 import { DEFAULT_PRESET, STREET_PRESETS } from "@/domain/presets";
 import type { RuleId } from "@/domain/rules";
 import type { LaneDirection, SegmentKind, StreetDesign } from "@/domain/types";
-import { decodeStreetParams, encodeStreetParams } from "@/domain/url-codec";
+import { encodeStreetParams } from "@/domain/url-codec";
 import { AFTER_SVG_ID, BEFORE_SVG_ID, BeforeAfterPanel } from "./BeforeAfterPanel";
 import { CaseLibrary } from "./CaseLibrary";
 import { ChallengePanel } from "./ChallengePanel";
 import { ClimateCard } from "./ClimateCard";
 import { DraftInput } from "./DraftInput";
+import { DraftsPanel } from "./DraftsPanel";
 import { JUNCTION_SVG_ID, JunctionView } from "./junction/JunctionView";
 import { ViewTabs, viewPanelId, viewTabId } from "./junction/ViewTabs";
 import { MetricsDashboard } from "./MetricsDashboard";
 import { ModelReferenceModal } from "./ModelReferenceModal";
+import { PrintReport } from "./PrintReport";
 import { SegmentEditor } from "./SegmentEditor";
 import { StreetCrossSectionSvg } from "./StreetCrossSectionSvg";
 import { readTheme, saveTheme, subscribeTheme, type ThemeChoice } from "./theme";
@@ -45,6 +48,7 @@ const queryParsers = {
   w: parseAsString,
   s: parseAsString,
   name: parseAsString,
+  preset: parseAsString,
   cmp: parseAsString,
   bw: parseAsString,
   bs: parseAsString,
@@ -83,17 +87,16 @@ export function StreetLabApp() {
     shallow: true,
   });
 
-  const decodedFromUrl = useMemo(
-    () => decodeStreetParams(params.w, params.s, params.name ?? "自訂斷面"),
-    [params.w, params.s, params.name],
+  const fromUrl = useMemo(
+    () => resolveDesign({ w: params.w, s: params.s, preset: params.preset, name: params.name }),
+    [params.w, params.s, params.preset, params.name],
   );
 
   const [segmentIds, setSegmentIds] = useState<string[]>([]);
   const design: StreetDesign = useMemo(() => {
-    const base = decodedFromUrl ?? DEFAULT_PRESET.design;
+    const base = fromUrl.design;
     return { ...base, segments: withStableIds(base.segments, segmentIds) };
-  }, [decodedFromUrl, segmentIds]);
-  const hasInvalidQuery = Boolean((params.w || params.s) && !decodedFromUrl);
+  }, [fromUrl, segmentIds]);
 
   const [selectedId, setSelectedId] = useState<string | null>(
     () => design.segments[0]?.id ?? null,
@@ -180,7 +183,7 @@ export function StreetLabApp() {
   function writeDesign(next: StreetDesign) {
     const encoded = encodeStreetParams(next);
     setSegmentIds(next.segments.map((seg) => seg.id));
-    void setParams({ w: encoded.w, s: encoded.s, name: next.name });
+    void setParams({ w: encoded.w, s: encoded.s, name: next.name, preset: null });
   }
 
   /** 整份換掉斷面（模板、案例、挑戰），一步就能復原 */
@@ -281,15 +284,20 @@ export function StreetLabApp() {
     );
   }
 
+  function setCustomBaseline(next: StreetDesign) {
+    const encoded = encodeStreetParams(next);
+    void setParams({ cmp: CUSTOM_BASELINE_ID, bw: encoded.w, bs: encoded.s, bn: next.name });
+  }
+
   function handleUseCurrentAsBaseline() {
-    const encoded = encodeStreetParams(design);
-    void setParams({
-      cmp: CUSTOM_BASELINE_ID,
-      bw: encoded.w,
-      bs: encoded.s,
-      bn: design.name,
-    });
+    setCustomBaseline(design);
     setStatusMsg("已把目前設計設為對照基準");
+  }
+
+  /** 草稿匣與匯入檔的設計；走 commitDesign，才能用復原退回 */
+  function handleLoadDesign(next: StreetDesign) {
+    commitDesign(next);
+    setSelectedId(next.segments[0]?.id ?? null);
   }
 
   /** 點剖面圖：選取該段，並把焦點（連同捲動）帶到它的加寬按鈕 */
@@ -364,7 +372,13 @@ export function StreetLabApp() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 space-y-8">
+    <>
+    <PrintReport
+      before={{ id: baseline.id, design: baseline.design, metrics: baselineMetrics }}
+      after={{ design, metrics }}
+      modelParams={modelParams}
+    />
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 space-y-8 print:hidden">
       {/* Top header */}
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-(--border) pb-6">
         <div className="space-y-2">
@@ -447,6 +461,13 @@ export function StreetLabApp() {
           </button>
           <button
             type="button"
+            onClick={() => window.print()}
+            className="min-h-10 rounded-sm border border-(--field-border) bg-(--bg) px-3 text-xs hover:border-(--accent)"
+          >
+            列印／PDF 報告
+          </button>
+          <button
+            type="button"
             onClick={toggleTheme}
             aria-label="切換淺色或深色模式"
             className="min-h-10 rounded-sm border border-(--field-border) bg-(--bg) px-3 font-mono text-xs hover:border-(--accent)"
@@ -465,7 +486,12 @@ export function StreetLabApp() {
           {statusMsg}
         </p>
       )}
-      {hasInvalidQuery && (
+      {fromUrl.unknownPreset && (
+        <p className="rounded-sm border border-(--warn) bg-(--warn-lt) px-3.5 py-2 text-xs text-(--text)">
+          網址指定的模板不存在，已改用預設模板。
+        </p>
+      )}
+      {fromUrl.invalidQuery && (
         <p className="rounded-sm border border-(--warn) bg-(--warn-lt) px-3.5 py-2 text-xs text-(--text)">
           網址中的斷面參數格式無效，已自動退回預設模板。
         </p>
@@ -646,6 +672,12 @@ export function StreetLabApp() {
         )}
       </div>
 
+      <DraftsPanel
+        design={design}
+        onLoad={handleLoadDesign}
+        onUseAsBaseline={setCustomBaseline}
+      />
+
       {/* Footer */}
       <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-(--border) pt-6 text-xs text-(--muted)">
         <p>
@@ -674,5 +706,6 @@ export function StreetLabApp() {
         onClose={() => setModelOpen(false)}
       />
     </div>
+    </>
   );
 }

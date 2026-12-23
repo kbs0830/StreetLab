@@ -27,7 +27,7 @@ StreetLab 是一個面向台灣都市街道的**互動式路權分配與人本�
 - 完整鍵盤操作（取代純滑鼠拖曳，符合 WCAG 2.2 2.5.7 Dragging Movements）
 
 ### 暫不包含（留待 v0.2+）
-- 會員登入／雲端存檔（設計存在 URL；`localStorage` 只記深淺色設定，復原紀錄只留在記憶體）
+- 會員登入／雲端存檔（設計存在 URL；`localStorage` 只記深淺色設定與草稿匣，復原紀錄只留在記憶體）
 - 路口轉向微觀動畫（由姐妹專案 `SignalForge` 負責）
 - 多語完整翻譯（v0.1 先以台灣繁體中文＋英文專業術語雙標為主，預留 i18n 結構）
 
@@ -44,6 +44,19 @@ StreetLab 是一個面向台灣都市街道的**互動式路權分配與人本�
 - `w`：總路權寬度（公尺，範圍 `8`–`40`）
 - `s`：由左至右的元件序列，每項為 `<短代碼>:<寬度公尺>`，車道可再加 `:<方向>`（`u` 上行、`d` 下行、`b` 雙向共用；省略代表依位置自動判斷）
 - 匯入時全面經由 Zod schema 驗證；非法值自動退回預設模板而不崩潰。
+
+### 深層連結與嵌入頁
+
+- `?preset=<模板 id>`：沒有 `w`／`s` 時載入該模板，`name` 可覆蓋名稱；有 `w`／`s` 時以 `w`／`s` 為準。編輯後網址改寫成 `w`／`s` 並移除 `preset`。`cmp=<模板 id>` 指定對照基準。不存在的 id 退回預設模板並在畫面告知。
+- `/embed`：同一組參數的唯讀頁（斷面圖、運人容量、高齡者過街秒數、行人 LOS、改善前後切換、開啟完整編輯器的連結），標記 `noindex`。沒有指定對照基準時比預設模板；目前設計就是預設模板時不顯示切換。
+- 框架嵌入：只有路徑完全等於 `/embed` 時，CSP `frame-ancestors` 放行 `'self'`、`https://kbs0830.com`、`https://www.kbs0830.com`，且不送 `X-Frame-Options`；其他路徑一律 `frame-ancestors 'none'` 加 `X-Frame-Options: DENY`（`src/proxy.ts`）。
+- `robots.txt`、`sitemap.xml` 與首頁的 `WebApplication` JSON-LD。
+
+### 本機草稿匣、設計檔與列印報告
+
+- 草稿匣存在 `localStorage` 的 `streetlab-drafts`（`{version: 1, drafts}`，上限 50 份）：儲存、載入（可用「復原」退回）、重新命名、刪除（可復原）、設為對照基準。讀不懂的資料不覆寫。
+- `.streetlab.json`：`{version: 1, design}`，上限 64 KB。匯入時 id 重新編號，並拒收編輯器調不出來的寬度與行車方向。
+- 列印／PDF 報告：只用 `@media print` 與 `window.print()`，A4、固定淺色；含改善前後斷面圖、分運具運人容量、過街時間與 LOS、診斷與出處、公式、免責聲明與分享網址的 QR Code（網址太長時只印文字）。進階模型參數不在分享網址裡。
 
 ## 4. 驗收標準（Definition of Done）
 
