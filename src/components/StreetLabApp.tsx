@@ -479,17 +479,21 @@ export function StreetLabApp() {
             點選任一斷面可直接選取並於下方微調寬度
           </span>
         </div>
-        <div
-          role="region"
-          aria-label="斷面圖（可左右捲動）"
-          tabIndex={0}
-          className="overflow-x-auto rounded-sm border border-(--border) bg-(--bg) p-2"
-        >
+        <div className="rounded-sm border border-(--border) bg-(--bg) p-2">
+          {/* 手機顯示窄版；寬版仍留在頁面上，匯出一律用它 */}
           <StreetCrossSectionSvg
             svgId={MAIN_SVG_ID}
             design={design}
             selectedId={selectedId}
             onSelect={handleSelectFromDiagram}
+            className="max-md:hidden"
+          />
+          <StreetCrossSectionSvg
+            design={design}
+            layout="narrow"
+            selectedId={selectedId}
+            onSelect={handleSelectFromDiagram}
+            className="md:hidden"
           />
         </div>
       </section>

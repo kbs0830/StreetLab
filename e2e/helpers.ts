@@ -2,10 +2,22 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 export const DEFAULT_NAME = "高雄 20m 現況（車本型）";
 
-/** 開啟頁面並等到用戶端元件掛載完成（伺服器端只輸出載入中的佔位） */
+/** 開啟頁面並等到可以操作：伺服器輸出的按鈕在 React 接手前點了沒有作用 */
 export async function gotoApp(page: Page, path = "/") {
   await page.goto(path);
+  await waitForApp(page);
+}
+
+export async function waitForApp(page: Page) {
   await expect(editor(page)).toBeVisible();
+  await expect
+    .poll(() =>
+      editor(page)
+        .getByRole("button")
+        .first()
+        .evaluate((el) => Object.keys(el).some((key) => key.startsWith("__reactProps"))),
+    )
+    .toBe(true);
 }
 
 export function editor(page: Page): Locator {
@@ -37,9 +49,27 @@ export async function expectSegments(page: Page, expected: string[]) {
   await expect.poll(() => urlSegments(page)).toEqual(expected);
 }
 
-/** 畫面上各段的元件名稱（由左至右），取自刪除鈕的可及名稱 */
+/** 每段一個刪除鈕；手機上未展開的卡片也算在內，所以可用來數段數 */
 export function removeButtons(page: Page): Locator {
-  return editor(page).getByRole("button", { name: /^刪除第 \d+ 段/ });
+  return editor(page).locator("[data-remove-id]");
+}
+
+/** 手機上的展開鈕；桌機沒有 */
+export function moreButton(page: Page, position: number): Locator {
+  return editor(page).getByRole("button", { name: new RegExp(`^第 ${position} 段 .*的更多操作$`) });
+}
+
+/** 展開第 n 段，讓移動、方向、刪除可以操作；桌機本來就全部顯示 */
+export async function openCard(page: Page, position: number, { keyboard = false } = {}) {
+  const more = moreButton(page, position);
+  if (!(await more.isVisible()) || (await more.getAttribute("aria-expanded")) === "true") return;
+  if (keyboard) {
+    await tabTo(page, more);
+    await page.keyboard.press("Enter");
+  } else {
+    await more.click();
+  }
+  await expect(more).toHaveAttribute("aria-expanded", "true");
 }
 
 /** 只用 Tab／Shift+Tab 走到目標，走不到就失敗 */

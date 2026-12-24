@@ -73,14 +73,14 @@ export function BeforeAfterPanel({
       badge: "BEFORE",
       design: baselineDesign,
       svgId: BEFORE_SVG_ID,
-      regionLabel: "改善前斷面圖（可左右捲動）",
+      regionLabel: "改善前斷面圖",
     },
     after: {
       tab: "改善後 After",
       badge: "AFTER（編輯中）",
       design: currentDesign,
       svgId: AFTER_SVG_ID,
-      regionLabel: "改善後斷面圖（可左右捲動）",
+      regionLabel: "改善後斷面圖",
     },
   };
 
@@ -195,8 +195,14 @@ export function BeforeAfterPanel({
                 </span>
                 <span className="min-w-0 font-medium wrap-anywhere">{panel.design.name}</span>
               </div>
-              <div role="region" aria-label={panel.regionLabel} tabIndex={0} className="overflow-x-auto">
-                <StreetCrossSectionSvg svgId={panel.svgId} design={panel.design} compact />
+              <div role="region" aria-label={panel.regionLabel}>
+                <StreetCrossSectionSvg
+                  design={panel.design}
+                  layout="narrow"
+                  className="mx-auto max-w-xl"
+                />
+                {/* 匯出圖卡用的寬版，不顯示 */}
+                <StreetCrossSectionSvg svgId={panel.svgId} design={panel.design} className="hidden" />
               </div>
             </div>
           );

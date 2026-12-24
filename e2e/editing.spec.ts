@@ -10,6 +10,8 @@ import {
   rowWidthInput,
   urlParam,
   urlSegments,
+  openCard,
+  waitForApp,
 } from "./helpers";
 
 // 四段寬度、種類各異，方便辨認誰被改動
@@ -24,6 +26,7 @@ test.describe("編輯流程", () => {
     await expect(removeButtons(page)).toHaveCount(5);
     // 插在目前選取段（第 1 段）後面
     await expect.poll(() => urlSegments(page)[1]).toMatch(/^ri:/);
+    await openCard(page, 2);
     await page.getByRole("button", { name: "刪除第 2 段 中央庇護島" }).click();
     await expectSegments(page, ["sw:2.5", "bf:0.75", "ml:3", "cz:2"]);
 
@@ -32,6 +35,7 @@ test.describe("編輯流程", () => {
     await page.getByRole("button", { name: /^縮窄 實體人行道/ }).click();
     await expectSegments(page, ["sw:2.5", "bf:0.75", "ml:3", "cz:2"]);
 
+    await openCard(page, 1);
     await page.getByRole("button", { name: "將 實體人行道 右移" }).click();
     await expectSegments(page, ["bf:0.75", "sw:2.5", "ml:3", "cz:2"]);
     await page.getByRole("button", { name: "將 實體人行道 左移" }).click();
@@ -71,8 +75,8 @@ test.describe("編輯流程", () => {
 test.describe("剖面圖與分享", () => {
   test("點剖面圖上的元件，焦點移到該段的加寬按鈕", async ({ page }) => {
     await gotoApp(page, FOUR);
-    const diagram = page.getByRole("region", { name: "斷面圖（可左右捲動）" });
-    await diagram.locator("svg .svg-segment").nth(2).click();
+    const diagram = page.getByRole("region", { name: "街道斷面工程圖" });
+    await diagram.locator("svg:visible .svg-segment").nth(2).click();
     const grow = page.getByRole("button", { name: /^加寬 汽機車車道/ });
     await expect(grow).toBeFocused();
     await expect(grow).toBeInViewport();
@@ -113,6 +117,7 @@ test.describe("模板與網址狀態", () => {
   test("重新整理後由網址還原設計", async ({ page }) => {
     await gotoApp(page, FOUR);
     await page.getByRole("button", { name: /^加寬 實體人行道/ }).click();
+    await openCard(page, 4);
     await page.getByRole("button", { name: "將 停車／臨停卸貨彎 左移" }).click();
     await designName(page).fill("我的測試街道");
     await expect.poll(() => urlParam(page, "name")).toBe("我的測試街道");
@@ -122,6 +127,7 @@ test.describe("模板與網址狀態", () => {
     );
 
     await page.reload();
+    await waitForApp(page);
 
     await expect(designName(page)).toHaveValue("我的測試街道");
     await expect(rowWidthInput(page)).toHaveValue("20");
@@ -153,9 +159,11 @@ test.describe("模板與網址狀態", () => {
     await expect(removeButtons(page)).toHaveCount(7);
     const original = urlSegments(page);
 
+    await openCard(page, 1);
     await page.getByRole("button", { name: "刪除第 1 段 實體人行道" }).click();
     await expect(removeButtons(page)).toHaveCount(6);
     await page.reload();
+    await waitForApp(page);
     await page.getByRole("button", { name: "重設為目前模板" }).click();
 
     await expect(removeButtons(page)).toHaveCount(7);
@@ -190,6 +198,7 @@ test.describe("前後對照", () => {
     await expectDiagram(beforeTab, "台灣 15m 學區通學路");
 
     await page.reload();
+    await waitForApp(page);
     await expect(region.getByRole("combobox")).toHaveValue("tw-15m-school");
     await expectDiagram(afterTab, "高雄 30m 輕軌人本幹道");
 
@@ -210,6 +219,7 @@ test.describe("自訂對照基準", () => {
     await page.getByRole("button", { name: /^加寬 實體人行道/ }).click();
     await expectSegments(page, ["sw:2.75", "bf:0.75", "ml:3", "cz:2"]);
     await page.reload();
+    await waitForApp(page);
 
     await expect(region.getByRole("combobox")).toHaveValue("custom");
     expect(urlParam(page, "bs")).toBe("sw:2.5,bf:0.75,ml:3,cz:2");

@@ -1,10 +1,17 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 4331;
+// 同時跑好幾份時用 E2E_PORT 錯開
+const PORT = Number(process.env.E2E_PORT ?? 4331);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 const isCI = Boolean(process.env.CI);
 
-// 測的是正式建置版：執行前要先 `pnpm build`
+// 測的是正式建置版：預設測 Next.js 版（先 `pnpm build`）；
+// E2E_TARGET=worker 測要部署的 Cloudflare Worker 版（先 `pnpm build:vinext`）
+const command =
+  process.env.E2E_TARGET === "worker"
+    ? `pnpm exec vite preview --host 127.0.0.1 --port ${PORT} --strictPort`
+    : `pnpm exec next start -H 127.0.0.1 -p ${PORT}`;
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -28,7 +35,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm exec next start -H 127.0.0.1 -p ${PORT}`,
+    command,
     url: BASE_URL,
     reuseExistingServer: false,
     timeout: 60_000,

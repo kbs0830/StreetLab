@@ -31,6 +31,19 @@ pnpm dev
 pnpm check
 ```
 
+## 部署（Cloudflare Workers）
+
+正式站 [street.kbs0830.com](https://street.kbs0830.com) 用 [vinext](https://github.com/cloudflare/vinext) 把同一份 Next.js 程式建成 Worker，設定在 `cloudflare.config.ts`。
+
+```bash
+pnpm build:vinext     # 建置
+pnpm start:vinext     # 在本機的 Workers 執行環境預覽
+pnpm exec cf auth login
+pnpm deploy:vinext    # 建置並部署
+```
+
+`pnpm test:e2e` 預設測 Next.js 版；設環境變數 `E2E_TARGET=worker` 就改測 Worker 版，CI 兩種都跑。
+
 ## 技術棧
 
 - **Framework**：Next.js 16（App Router、Turbopack）、React 19、TypeScript（嚴格模式）

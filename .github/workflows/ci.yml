@@ -13,6 +13,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # 部署用的 Cloudflare Worker 版，跑同一套 E2E
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:vinext
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+        env:
+          E2E_TARGET: worker
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-worker
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20

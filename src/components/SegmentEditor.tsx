@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { SEGMENT_CATALOG } from "@/domain/catalog";
 import { DIRECTION_ARROWS, resolveDirections } from "@/domain/direction";
 import type { LaneDirection, SegmentKind, StreetDesign, StreetMetrics } from "@/domain/types";
@@ -10,7 +11,8 @@ interface SegmentEditorProps {
   design: StreetDesign;
   metrics: StreetMetrics;
   selectedId: string | null;
-  onSelect: (id: string) => void;
+  /** null 代表取消選取（手機上收合卡片） */
+  onSelect: (id: string | null) => void;
   onRowWidthChange: (widthM: number) => void;
   onAdd: (kind: SegmentKind) => void;
   onResize: (id: string, deltaM: number) => void;
@@ -36,6 +38,9 @@ const ADD_GROUPS: { title: string; kinds: SegmentKind[] }[] = [
     kinds: ["motor-lane", "scooter-lane", "left-turn-lane", "curb-zone", "bus-bay"],
   },
 ];
+
+const CARD_BUTTON =
+  "min-h-9 min-w-9 shrink-0 rounded-sm border border-(--field-border) bg-(--bg) text-xs aria-disabled:opacity-35";
 
 export function SegmentEditor({
   design,
@@ -66,9 +71,12 @@ export function SegmentEditor({
     const neighbor = design.segments[index + 1] ?? design.segments[index - 1];
     if (!target || !neighbor) return;
     // 被刪的卡片會帶走焦點，先移到隔壁卡片的刪除鈕
-    cardsRef.current
-      ?.querySelector<HTMLButtonElement>(`[data-remove-id="${neighbor.id}"]`)
-      ?.focus();
+    const next = cardsRef.current?.querySelector<HTMLButtonElement>(
+      `[data-remove-id="${neighbor.id}"]`,
+    );
+    // 手機上隔壁卡片是收合的，要先展開才能接焦點
+    if (next && next.offsetParent === null) flushSync(() => onSelect(neighbor.id));
+    next?.focus();
     onRemove(target.id);
   }
 
@@ -207,7 +215,10 @@ export function SegmentEditor({
       {/* Segment strip cards (drag + keyboard accessible controls) */}
       <div className="space-y-2">
         <p className="text-[11px] text-(--muted)">
-          可拖曳排序，或使用「←／→」與「−／+」以純鍵盤與觸控精調（由左至右對應斷面圖）。
+          <span className="sm:hidden">用「−／+」調寬度，按「▾」可移動、改方向或刪除。</span>
+          <span className="max-sm:hidden">
+            可拖曳排序，或使用「←／→」與「−／+」以純鍵盤與觸控精調（由左至右對應斷面圖）。
+          </span>
         </p>
         <div ref={cardsRef} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {design.segments.map((seg, index) => {
@@ -242,7 +253,7 @@ export function SegmentEditor({
                 }}
                 onDragEnd={endDrag}
                 onClick={() => onSelect(seg.id)}
-                className={`relative rounded-sm border p-3 transition-colors ${dragIndex === index ? "opacity-50" : ""} ${
+                className={`relative rounded-sm border px-3 py-2 transition-colors sm:py-3 ${dragIndex === index ? "opacity-50" : ""} ${
                   isSelected
                     ? "border-(--accent) bg-(--accent-lt)"
                     : "border-(--border) bg-(--bg) hover:border-(--field-border)"
@@ -256,20 +267,113 @@ export function SegmentEditor({
                     }`}
                   />
                 )}
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-1.5">
+                {/* 第一列永遠顯示；手機上只有選取中的卡片展開第二列 */}
+                <div className="flex items-center gap-1">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline gap-1.5">
                       <span className="font-mono text-[10px] text-(--muted)">
                         #{index + 1}
                       </span>
-                      <span className="text-xs font-medium text-(--text)">
-                        {spec.zh}
-                      </span>
+                      <span className="text-xs font-medium text-(--text)">{spec.zh}</span>
                     </div>
                     <p className="font-mono text-[11px] text-(--muted)">
-                      {seg.widthM.toFixed(2)} m · {spec.en}
+                      {seg.widthM.toFixed(2)} m
+                      <span className="max-sm:hidden"> · {spec.en}</span>
                     </p>
                   </div>
+                  {/* 到底時用 aria-disabled 而非 disabled，否則鍵盤焦點會被踢掉；範圍由 domain 層夾住 */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onResize(seg.id, -spec.stepM);
+                    }}
+                    aria-disabled={!canShrink}
+                    aria-label={`縮窄 ${spec.zh} ${spec.stepM} 公尺`}
+                    className={`${CARD_BUTTON} font-mono`}
+                  >
+                    −
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onResize(seg.id, spec.stepM);
+                    }}
+                    aria-disabled={!canGrow}
+                    data-grow-id={seg.id}
+                    aria-label={`加寬 ${spec.zh} ${spec.stepM} 公尺`}
+                    className={`${CARD_BUTTON} font-mono`}
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelect(isSelected ? null : seg.id);
+                    }}
+                    aria-expanded={isSelected}
+                    aria-controls={`segment-more-${seg.id}`}
+                    aria-label={`第 ${index + 1} 段 ${spec.zh} 的更多操作`}
+                    className={`${CARD_BUTTON} sm:hidden`}
+                  >
+                    {isSelected ? "▴" : "▾"}
+                  </button>
+                </div>
+
+                <div
+                  id={`segment-more-${seg.id}`}
+                  className={`mt-2 flex items-center gap-1 ${isSelected ? "" : "max-sm:hidden"}`}
+                >
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onMove(index, index - 1);
+                    }}
+                    aria-disabled={index === 0}
+                    aria-label={`將 ${spec.zh} 左移`}
+                    className={CARD_BUTTON}
+                  >
+                    ←
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onMove(index, index + 1);
+                    }}
+                    aria-disabled={index === design.segments.length - 1}
+                    aria-label={`將 ${spec.zh} 右移`}
+                    className={CARD_BUTTON}
+                  >
+                    →
+                  </button>
+                  {spec.hasDirection && (
+                    <label className="ml-1 flex items-center gap-1.5 text-[11px] text-(--muted)">
+                      <span>方向</span>
+                      <select
+                        value={seg.direction ?? "auto"}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          onDirectionChange(
+                            seg.id,
+                            value === "up" || value === "down" || value === "bi" ? value : null,
+                          );
+                        }}
+                        aria-label={`第 ${index + 1} 段 ${spec.zh} 行車方向`}
+                        className="min-h-9 rounded-sm border border-(--field-border) bg-(--bg) px-1.5 text-[11px] text-(--text)"
+                      >
+                        <option value="auto">
+                          自動{seg.direction ? "" : `（${DIRECTION_ARROWS[directions[index] ?? "bi"]}）`}
+                        </option>
+                        <option value="up">↑ 上行</option>
+                        <option value="down">↓ 下行</option>
+                        <option value="bi">↕ 雙向共用</option>
+                      </select>
+                    </label>
+                  )}
                   <button
                     type="button"
                     onClick={(e) => {
@@ -279,93 +383,10 @@ export function SegmentEditor({
                     data-remove-id={seg.id}
                     aria-disabled={design.segments.length <= 1}
                     aria-label={`刪除第 ${index + 1} 段 ${spec.zh}`}
-                    className="min-h-8 min-w-8 rounded-sm border border-(--border) bg-(--bg) text-xs text-(--muted) hover:border-(--warn) hover:text-(--warn) aria-disabled:opacity-35"
+                    className={`${CARD_BUTTON} ml-auto text-(--muted) hover:border-(--warn) hover:text-(--warn)`}
                   >
                     ×
                   </button>
-                </div>
-
-                {spec.hasDirection && (
-                  <label className="mt-2 flex items-center gap-1.5 text-[11px] text-(--muted)">
-                    <span>行車方向</span>
-                    <select
-                      value={seg.direction ?? "auto"}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        onDirectionChange(
-                          seg.id,
-                          value === "up" || value === "down" || value === "bi" ? value : null,
-                        );
-                      }}
-                      aria-label={`第 ${index + 1} 段 ${spec.zh} 行車方向`}
-                      className="min-h-8 rounded-sm border border-(--field-border) bg-(--bg) px-1.5 text-[11px] text-(--text)"
-                    >
-                      <option value="auto">
-                        自動{seg.direction ? "" : `（${DIRECTION_ARROWS[directions[index] ?? "bi"]}）`}
-                      </option>
-                      <option value="up">↑ 上行</option>
-                      <option value="down">↓ 下行</option>
-                      <option value="bi">↕ 雙向共用</option>
-                    </select>
-                  </label>
-                )}
-
-                <div className="mt-2.5 flex items-center justify-between gap-1.5">
-                  {/* 到底時用 aria-disabled 而非 disabled，否則鍵盤焦點會被踢掉；範圍由 domain 層夾住 */}
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onMove(index, index - 1);
-                      }}
-                      aria-disabled={index === 0}
-                      aria-label={`將 ${spec.zh} 左移`}
-                      className="min-h-9 min-w-9 rounded-sm border border-(--field-border) bg-(--bg) text-xs aria-disabled:opacity-35"
-                    >
-                      ←
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onMove(index, index + 1);
-                      }}
-                      aria-disabled={index === design.segments.length - 1}
-                      aria-label={`將 ${spec.zh} 右移`}
-                      className="min-h-9 min-w-9 rounded-sm border border-(--field-border) bg-(--bg) text-xs aria-disabled:opacity-35"
-                    >
-                      →
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onResize(seg.id, -spec.stepM);
-                      }}
-                      aria-disabled={!canShrink}
-                      aria-label={`縮窄 ${spec.zh} ${spec.stepM} 公尺`}
-                      className="min-h-9 min-w-9 rounded-sm border border-(--field-border) bg-(--bg) font-mono text-xs aria-disabled:opacity-35"
-                    >
-                      −
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onResize(seg.id, spec.stepM);
-                      }}
-                      aria-disabled={!canGrow}
-                      data-grow-id={seg.id}
-                      aria-label={`加寬 ${spec.zh} ${spec.stepM} 公尺`}
-                      className="min-h-9 min-w-9 rounded-sm border border-(--field-border) bg-(--bg) font-mono text-xs aria-disabled:opacity-35"
-                    >
-                      +
-                    </button>
-                  </div>
                 </div>
               </div>
             );

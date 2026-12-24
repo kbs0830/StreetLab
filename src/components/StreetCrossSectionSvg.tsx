@@ -3,25 +3,33 @@
 import { useId } from "react";
 import { SEGMENT_CATALOG } from "@/domain/catalog";
 import { DIRECTION_ARROWS, resolveDirections } from "@/domain/direction";
-import { staggerLabels } from "@/domain/label-layout";
+import { fitSegmentName, staggerLabels } from "@/domain/label-layout";
 import type { SegmentKind, StreetDesign } from "@/domain/types";
 
 interface StreetCrossSectionSvgProps {
   design: StreetDesign;
   selectedId?: string | null;
   onSelect?: (id: string) => void;
-  compact?: boolean;
+  /**
+   * wide：桌機與匯出用。
+   * narrow：畫布較窄、字相對較大，手機不必左右捲就看得完；元件太窄達不到觸控目標尺寸，
+   * 所以只提供點選，鍵盤與報讀軟體改用編輯卡片。
+   */
+  layout?: "wide" | "narrow";
   svgId?: string;
+  className?: string;
 }
 
-const VIEW_W = 960;
-const BLDG_W = 52;
-const ROAD_X = BLDG_W;
-const ROAD_W = VIEW_W - BLDG_W * 2;
+const LAYOUTS = {
+  wide: { viewW: 960, bldgW: 52, windowX: [12, 30], minIconScale: 0.55 },
+  narrow: { viewW: 400, bldgW: 18, windowX: [4], minIconScale: 0.36 },
+} as const;
 const GROUND_Y = 178;
 /** 寬度標註最多錯開三層，每層往下移 12 */
 const LABEL_LEVELS = 3;
 const LABEL_STEP = 12;
+const NAME_SIZE = 9.5;
+const NAME_LINE = 10.5;
 const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
 function surfaceFill(kind: SegmentKind): string {
@@ -61,13 +69,15 @@ function SegmentIllustration({
   cx,
   w,
   y,
+  minScale,
 }: {
   kind: SegmentKind;
   cx: number;
   w: number;
   y: number;
+  minScale: number;
 }) {
-  const scale = Math.min(1, Math.max(0.55, w / 58));
+  const scale = Math.min(1, Math.max(minScale, w / 58));
 
   switch (kind) {
     case "sidewalk":
@@ -309,10 +319,15 @@ export function StreetCrossSectionSvg({
   design,
   selectedId,
   onSelect,
-  compact = false,
+  layout = "wide",
   svgId,
+  className = "",
 }: StreetCrossSectionSvgProps) {
   const hatchId = useId();
+  const { viewW: VIEW_W, bldgW: BLDG_W, windowX, minIconScale } = LAYOUTS[layout];
+  const narrow = layout === "narrow";
+  const ROAD_X = BLDG_W;
+  const ROAD_W = VIEW_W - BLDG_W * 2;
   const totalUsed = design.segments.reduce((sum, s) => sum + s.widthM, 0);
   const pxPerMeter = ROAD_W / Math.max(design.rowWidthM, totalUsed);
   const rowEndX = ROAD_X + design.rowWidthM * pxPerMeter;
@@ -328,6 +343,8 @@ export function StreetCrossSectionSvg({
     cursorX += segW;
     const fontSize = segW < 34 ? 9 : 10.5;
     const text = `${seg.widthM}m`;
+    // 窄版省略單位，總寬那一行仍有 m
+    const dimText = narrow ? String(seg.widthM) : text;
     return {
       seg,
       index,
@@ -335,9 +352,11 @@ export function StreetCrossSectionSvg({
       segW,
       cx: x + segW / 2,
       text,
+      dimText,
       fontSize,
       // 等寬字每個字約 0.62 em
-      labelW: text.length * fontSize * 0.62,
+      labelW: dimText.length * fontSize * 0.62,
+      nameLines: fitSegmentName(SEGMENT_CATALOG[seg.kind], segW, NAME_SIZE),
       direction: directions[index] ?? null,
     };
   });
@@ -346,8 +365,10 @@ export function StreetCrossSectionSvg({
     LABEL_LEVELS,
   );
   const deepest = Math.max(0, ...labelLevels.map((level) => level ?? 0));
-  // 第三層標註會碰到底部總寬標示，把畫布加高
-  const viewH = (compact ? 254 : 276) + (deepest >= 2 ? LABEL_STEP : 0);
+  // 名稱排在所有寬度標註之下，直排時再把畫布加高
+  const nameY = GROUND_Y + 49 + deepest * LABEL_STEP;
+  const nameRows = Math.max(1, ...columns.map(({ nameLines }) => nameLines.length));
+  const viewH = nameY + (nameRows - 1) * NAME_LINE + 49;
 
   const summary = design.segments
     .map((s) => `${SEGMENT_CATALOG[s.kind].zh} ${s.widthM} 公尺`)
@@ -359,9 +380,9 @@ export function StreetCrossSectionSvg({
       id={svgId}
       viewBox={`0 0 ${VIEW_W} ${viewH}`}
       // 有可操作的元件時不能用 img，否則輔助科技會把裡面的按鈕藏起來
-      role={onSelect ? "group" : "img"}
+      role={onSelect && !narrow ? "group" : "img"}
       aria-label={`${design.name}（路權 ${design.rowWidthM} 公尺${overflowNote}）：由左至右為 ${summary}`}
-      className={`h-auto w-full min-w-[720px] select-none ${compact ? "lg:min-w-0" : ""}`}
+      className={`h-auto w-full select-none ${className}`}
     >
       {/* Paper canvas backdrop */}
       <rect x="0" y="0" width={VIEW_W} height={viewH} fill="var(--svg-bg)" rx="4" />
@@ -388,16 +409,19 @@ export function StreetCrossSectionSvg({
       <g fill="var(--svg-bg)" opacity="0.7">
         {[42, 74, 106, 138].map((wy) => (
           <g key={wy}>
-            <rect x="12" y={wy} width="10" height="16" />
-            <rect x="30" y={wy} width="10" height="16" />
-            <rect x={VIEW_W - 40} y={wy + 12} width="10" height="14" />
-            <rect x={VIEW_W - 22} y={wy + 12} width="10" height="14" />
+            {windowX.map((wx) => (
+              <g key={wx}>
+                <rect x={wx} y={wy} width="10" height="16" />
+                <rect x={VIEW_W - wx - 10} y={wy + 12} width="10" height="14" />
+              </g>
+            ))}
           </g>
         ))}
       </g>
 
       {/* Segments */}
-      {columns.map(({ seg, index, x, segW, cx, text, fontSize, labelW, direction }) => {
+      {columns.map((column) => {
+        const { seg, index, x, segW, cx, text, dimText, fontSize, nameLines, direction } = column;
         const spec = SEGMENT_CATALOG[seg.kind];
         const raised = isRaised(seg.kind);
         const topY = raised ? GROUND_Y - 8 : GROUND_Y;
@@ -444,7 +468,13 @@ export function StreetCrossSectionSvg({
             />
 
             {/* Architectural icon */}
-            <SegmentIllustration kind={seg.kind} cx={cx} w={segW} y={topY} />
+            <SegmentIllustration
+              kind={seg.kind}
+              cx={cx}
+              w={segW}
+              y={topY}
+              minScale={minIconScale}
+            />
 
             {direction && (
               <text
@@ -491,28 +521,34 @@ export function StreetCrossSectionSvg({
                 fill={isSelected ? "var(--svg-accent)" : "var(--svg-ink)"}
                 fontWeight={isSelected ? 600 : 400}
               >
-                {text}
+                {dimText}
               </text>
             )}
-            {!compact && segW >= Math.max(46, labelW) && (
+            {nameLines.length > 0 && (
               <text
-                x={cx}
-                y={GROUND_Y + 49}
+                data-name-label
                 textAnchor="middle"
-                fontSize="9.5"
+                fontSize={NAME_SIZE}
                 fill="var(--svg-muted)"
               >
-                {segW < 76 ? spec.code.toUpperCase() : spec.zh}
+                {nameLines.map((line, row) => (
+                  // 直排時同一個字可能出現兩次，行號才是唯一的
+                  <tspan key={row} x={cx} y={nameY + row * NAME_LINE}>
+                    {line}
+                  </tspan>
+                ))}
               </text>
             )}
             {/* 蓋住整欄的透明按鈕；放在圖形之外，圖裡的文字才不會和朗讀名稱混在一起 */}
             {onSelect && (
               <rect
                 data-export-ignore
-                role="button"
-                tabIndex={0}
-                aria-pressed={isSelected}
-                aria-label={`第 ${index + 1} 段 ${spec.zh} ${text}，選取並調整寬度`}
+                {...(!narrow && {
+                  role: "button",
+                  tabIndex: 0,
+                  "aria-pressed": isSelected,
+                  "aria-label": `第 ${index + 1} 段 ${spec.zh} ${text}，選取並調整寬度`,
+                })}
                 className="svg-segment cursor-pointer"
                 onClick={() => onSelect(seg.id)}
                 onKeyDown={(e) => {
@@ -523,7 +559,7 @@ export function StreetCrossSectionSvg({
                 x={x + 1.5}
                 y={16}
                 width={Math.max(0, segW - 3)}
-                height={labelY + 6 - 16}
+                height={viewH - 30 - 16}
                 fill="transparent"
               />
             )}
