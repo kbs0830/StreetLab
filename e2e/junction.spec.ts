@@ -123,3 +123,9 @@ test.describe("路口安全檢視", () => {
     });
   }
 });
+
+test("伺服器不計算路口平面圖，避免超過 Workers 的 CPU 上限", async ({ request }) => {
+  const html = await (await request.get("/?view=junction&jv=bus")).text();
+  expect(html).toContain("路口安全檢視");
+  expect(html).not.toContain("streetlab-junction-svg");
+});
