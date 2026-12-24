@@ -28,6 +28,7 @@
     "@vinext/cloudflare": "^1.5.1",
     "next": "^16.1.0",
     "nuqs": "^2.4.3",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-server-dom-webpack": "^19.3.1",

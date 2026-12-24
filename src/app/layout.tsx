@@ -3,11 +3,10 @@ import { headers } from "next/headers";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { THEME_INIT_SCRIPT } from "@/components/theme";
 import "./globals.css";
+import { SITE_URL } from "./site";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL ?? "https://street.kbs0830.com",
-  ),
+  metadataBase: new URL(SITE_URL),
   title: "StreetLab · 台灣人本街道斷面實驗室",
   description:
     "互動式台灣街道路權分配與人本交通試算：每小時運人量（雙向合計）、行人服務水準與台灣／日本／荷蘭街道對照。",

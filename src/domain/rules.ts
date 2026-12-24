@@ -99,6 +99,12 @@ export const RULES = {
     basis: "本工具自訂",
     status: "模型假設",
   },
+  "no-shade": {
+    title: "人行空間缺乏遮蔭",
+    condition: "有行人空間，但沒有騎樓，也沒有寬 0.75 m 以上的設施帶或庇護島",
+    basis: "本工具自訂的舒適度提醒，模型假設（未查證）",
+    status: "模型假設",
+  },
 } as const satisfies Record<string, RuleReference>;
 
 export type RuleId = keyof typeof RULES;

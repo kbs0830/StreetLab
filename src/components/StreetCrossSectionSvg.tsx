@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import { SEGMENT_CATALOG } from "@/domain/catalog";
+import { evaluateClimate } from "@/domain/climate";
 import { DIRECTION_ARROWS, resolveDirections } from "@/domain/direction";
 import { fitSegmentName, staggerLabels } from "@/domain/label-layout";
 import type { SegmentKind, StreetDesign } from "@/domain/types";
@@ -18,6 +19,8 @@ interface StreetCrossSectionSvgProps {
   layout?: "wide" | "narrow";
   svgId?: string;
   className?: string;
+  /** 疊上正午遮蔭範圍示意；匯出的圖跟著畫面 */
+  showShade?: boolean;
 }
 
 const LAYOUTS = {
@@ -322,8 +325,10 @@ export function StreetCrossSectionSvg({
   layout = "wide",
   svgId,
   className = "",
+  showShade = false,
 }: StreetCrossSectionSvgProps) {
   const hatchId = useId();
+  const shadeId = useId();
   const { viewW: VIEW_W, bldgW: BLDG_W, windowX, minIconScale } = LAYOUTS[layout];
   const narrow = layout === "narrow";
   const ROAD_X = BLDG_W;
@@ -566,6 +571,43 @@ export function StreetCrossSectionSvg({
           </g>
         );
       })}
+
+      {showShade && (
+        <g pointerEvents="none" data-shade-overlay>
+          <pattern
+            id={shadeId}
+            width="6"
+            height="6"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(-45)"
+          >
+            <line x1="0" y1="0" x2="0" y2="6" stroke="var(--svg-accent)" strokeWidth="2" />
+          </pattern>
+          {evaluateClimate(design).shade.map(({ fromM, toM }) => (
+            <g key={fromM}>
+              <rect
+                x={ROAD_X + fromM * pxPerMeter}
+                y={96}
+                width={(toM - fromM) * pxPerMeter}
+                height={GROUND_Y - 8 - 96}
+                fill={`url(#${shadeId})`}
+                opacity="0.3"
+              />
+              <line
+                x1={ROAD_X + fromM * pxPerMeter}
+                y1={96}
+                x2={ROAD_X + toM * pxPerMeter}
+                y2={96}
+                stroke="var(--svg-accent)"
+                strokeWidth="2"
+              />
+            </g>
+          ))}
+          <text x={ROAD_X} y="26" fontSize="10" fill="var(--svg-ink)">
+            斜線：正午遮蔭示意，模型假設（未查證）
+          </text>
+        </g>
+      )}
 
       {/* Remaining unallocated ROW hatch */}
       {overflowM === 0 && usedEndX < rowEndX && (
