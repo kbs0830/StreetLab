@@ -28,8 +28,6 @@ import { ADULT_WALK_SPEED_MPS, SENIOR_WALK_SPEED_MPS } from "@/domain/metrics";
 import type { StreetDesign } from "@/domain/types";
 import { JunctionPlanSvg } from "./JunctionPlanSvg";
 
-export const JUNCTION_SVG_ID = "streetlab-junction-svg";
-
 const parsers = Object.fromEntries(
   JUNCTION_PARAM_KEYS.map((key) => [key, parseAsString]),
 ) as Record<JunctionParamKey, typeof parseAsString>;
@@ -40,7 +38,7 @@ const seconds = (distanceM: number, speed: number) => `${(distanceM / speed).toF
 const speedText = (radiusM: number) =>
   `${turningSpeedKmh(radiusM).toFixed(0)} km/h${radiusM < SPEED_FIT_MIN_RADIUS_M ? "（外插）" : ""}`;
 
-export function JunctionView({ design }: { design: StreetDesign }) {
+export function JunctionView({ design, svgId }: { design: StreetDesign; svgId: string }) {
   const [query, setQuery] = useQueryStates(parsers, { history: "replace", shallow: true });
   const settings = parseJunctionQuery(query);
   const update = (patch: Partial<JunctionSettings>) =>
@@ -53,7 +51,7 @@ export function JunctionView({ design }: { design: StreetDesign }) {
     );
   }
   return (
-    <JunctionContent design={design} approach={approach} settings={settings} update={update} />
+    <JunctionContent svgId={svgId} design={design} approach={approach} settings={settings} update={update} />
   );
 }
 
@@ -62,7 +60,9 @@ function JunctionContent({
   approach,
   settings,
   update,
+  svgId,
 }: {
+  svgId: string;
   design: StreetDesign;
   approach: Approach;
   settings: JunctionSettings;
@@ -250,7 +250,7 @@ function JunctionContent({
           <JunctionPlanSvg
             {...svgProps}
             layout="full"
-            svgId={JUNCTION_SVG_ID}
+            svgId={svgId}
             className="mx-auto max-w-3xl max-md:hidden"
           />
           <JunctionPlanSvg {...svgProps} layout="corner" className="md:hidden" />

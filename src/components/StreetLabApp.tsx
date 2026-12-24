@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { parseAsString, useQueryStates } from "nuqs";
 import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
 import { CUSTOM_BASELINE_ID, resolveBaseline } from "@/domain/baseline";
@@ -33,7 +34,6 @@ import { ChallengePanel } from "./ChallengePanel";
 import { ClimateCard } from "./ClimateCard";
 import { DraftInput } from "./DraftInput";
 import { DraftsPanel } from "./DraftsPanel";
-import { JUNCTION_SVG_ID, JunctionView } from "./junction/JunctionView";
 import { ViewTabs, viewPanelId, viewTabId } from "./junction/ViewTabs";
 import { MetricsDashboard } from "./MetricsDashboard";
 import { ModelReferenceModal } from "./ModelReferenceModal";
@@ -43,6 +43,13 @@ import { StreetCrossSectionSvg } from "./StreetCrossSectionSvg";
 import { readTheme, saveTheme, subscribeTheme, type ThemeChoice } from "./theme";
 
 const MAIN_SVG_ID = "streetlab-main-svg";
+const JUNCTION_SVG_ID = "streetlab-junction-svg";
+
+// 掃掠計算要上百毫秒，超過 Cloudflare Workers 單次請求的 CPU 上限，所以只在瀏覽器算
+const JunctionView = dynamic(
+  () => import("./junction/JunctionView").then((mod) => mod.JunctionView),
+  { ssr: false, loading: () => <p className="text-xs text-(--muted)">正在計算路口平面圖</p> },
+);
 
 const queryParsers = {
   w: parseAsString,
@@ -576,7 +583,7 @@ export function StreetLabApp() {
         aria-labelledby={viewTabId("junction")}
         hidden={view !== "junction"}
       >
-        {view === "junction" && <JunctionView design={design} />}
+        {view === "junction" && <JunctionView design={design} svgId={JUNCTION_SVG_ID} />}
       </div>
       <div
         role="tabpanel"
