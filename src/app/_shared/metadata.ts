@@ -4,7 +4,7 @@ import { parseOgDesign } from "@/domain/og-model";
 import { displayName } from "@/i18n/names";
 import type { Dict } from "@/i18n/zh";
 import { languageAlternates } from "../languages";
-import { SITE_URL } from "../site";
+import { siteUrl } from "../site";
 
 export type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -17,11 +17,11 @@ export const viewport: Viewport = {
 
 export function siteMetadata(t: Dict): Metadata {
   return {
-    metadataBase: new URL(SITE_URL),
+    metadataBase: new URL(siteUrl("/")),
     title: t.meta.title,
     description: t.meta.description,
     // 圖檔在路由群組外面，Next.js 自動產生的網址不會套用上面的 metadataBase，會變成 localhost
-    openGraph: { images: [{ url: new URL("/opengraph-image", SITE_URL).href, width: 1200, height: 630 }] },
+    openGraph: { images: [{ url: siteUrl("/opengraph-image"), width: 1200, height: 630 }] },
   };
 }
 
@@ -30,7 +30,7 @@ export function siteMetadata(t: Dict): Metadata {
  * 讀 searchParams 會讓首頁改為每次請求動態算繪。
  */
 export async function homeMetadata(t: Dict, searchParams: SearchParams): Promise<Metadata> {
-  const base: Metadata = { alternates: { canonical: t.home, languages: languageAlternates() } };
+  const base: Metadata = { alternates: { canonical: siteUrl(t.home), languages: languageAlternates() } };
   const { w, s, name, preset } = await searchParams;
   const og = parseOgDesign(w, s, name, preset);
   if (!og) return base;
@@ -42,7 +42,7 @@ export async function homeMetadata(t: Dict, searchParams: SearchParams): Promise
     metrics.crossingTimeSeniorS,
     metrics.physicalSidewalkWidthM,
   );
-  const images = [{ url: `/og?${og.query}`, width: 1200, height: 630, alt: title }];
+  const images = [{ url: siteUrl(`/og?${og.query}`), width: 1200, height: 630, alt: title }];
 
   return {
     ...base,
@@ -56,6 +56,6 @@ export function embedMetadata(t: Dict): Metadata {
   return {
     title: t.meta.embedTitle,
     robots: { index: false, follow: true },
-    alternates: { canonical: `${prefix}/embed`, languages: languageAlternates("/embed") },
+    alternates: { canonical: siteUrl(`${prefix}/embed`), languages: languageAlternates("/embed") },
   };
 }

@@ -7,6 +7,7 @@ import { buildShareQuery } from "@/domain/deep-link";
 import { ADULT_WALK_SPEED_MPS, SENIOR_WALK_SPEED_MPS } from "@/domain/metrics";
 import { hasCustomParams, type ModelParams } from "@/domain/model-params";
 import { encodeQr } from "@/domain/qr";
+import { sitePath } from "@/app/site";
 import { RULE_LIST } from "@/domain/rules";
 import type { StreetDesign, StreetMetrics } from "@/domain/types";
 import { useT } from "@/i18n/context";
@@ -60,7 +61,7 @@ function ReportBody({ before, after, modelParams }: PrintReportProps) {
     { key: "before", badge: r.before, ...before },
     { key: "after", badge: r.after, ...after },
   ];
-  const url = `${window.location.origin}${t.home}?${buildShareQuery(after.design, before)}`;
+  const url = `${window.location.origin}${sitePath(t.home)}?${buildShareQuery(after.design, before)}`;
   const qr = encodeQr(url);
   const date = new Date().toLocaleDateString(t.locale, {
     year: "numeric",

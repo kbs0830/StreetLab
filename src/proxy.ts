@@ -37,5 +37,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  // 設了 basePath 時，第二條不會涵蓋首頁本身（/street），要另外列出 "/"
+  matcher: ["/", "/((?!_next/static|_next/image|favicon.ico).*)"],
 };

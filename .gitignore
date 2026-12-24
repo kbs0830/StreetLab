@@ -15,3 +15,6 @@ sim/target/
 /dist/
 .vinext/
 .cloudflare/
+
+# 桌機常駐用的發佈版本
+/.release/

@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { Suspense, type ReactNode } from "react";
 import type { Dict } from "@/i18n/zh";
-import { SITE_URL } from "../site";
+import { siteUrl } from "../site";
 
 export async function HomePage({ t, children }: { t: Dict; children: ReactNode }) {
   const nonce = (await headers()).get("x-nonce") ?? undefined;
@@ -10,7 +10,7 @@ export async function HomePage({ t, children }: { t: Dict; children: ReactNode }
     "@context": "https://schema.org",
     "@type": "WebApplication",
     name: t.meta.title,
-    url: new URL(t.home, SITE_URL).href,
+    url: siteUrl(t.home),
     inLanguage: t.htmlLang,
     description: t.meta.description,
     applicationCategory: "DesignApplication",

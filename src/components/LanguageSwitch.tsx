@@ -1,5 +1,6 @@
 "use client";
 
+import { sitePath } from "@/app/site";
 import { useSearchParams } from "next/navigation";
 import { useT } from "@/i18n/context";
 
@@ -22,7 +23,7 @@ export function LanguageSwitch({ embed = false }: { embed?: boolean }) {
         return (
           <a
             key={item.lang}
-            href={query ? `${path}?${query}` : path}
+            href={query ? `${sitePath(path)}?${query}` : sitePath(path)}
             lang={item.lang}
             hrefLang={item.lang}
             aria-current={current ? "page" : undefined}

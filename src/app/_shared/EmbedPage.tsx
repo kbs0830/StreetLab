@@ -5,6 +5,7 @@ import { buildShareQuery, resolveDesign } from "@/domain/deep-link";
 import { DEFAULT_PRESET } from "@/domain/presets";
 import { encodeStreetParams } from "@/domain/url-codec";
 import type { Dict } from "@/i18n/zh";
+import { sitePath } from "../site";
 import type { SearchParams } from "./metadata";
 
 /** 唯讀嵌入頁：參數與首頁相同，在伺服器端解析完才交給畫面 */
@@ -41,8 +42,8 @@ export async function EmbedPage({ t, searchParams }: { t: Dict; searchParams: Se
         <EmbedView
           design={current.design}
           before={before}
-          editorHref={`${t.home}?${buildShareQuery(current.design, baseline.enabled ? baseline : null)}`}
-        notices={notices}
+          editorHref={`${sitePath(t.home)}?${buildShareQuery(current.design, baseline.enabled ? baseline : null)}`}
+          notices={notices}
         />
       </Suspense>
     </main>
