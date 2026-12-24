@@ -77,6 +77,7 @@ test("分享預覽圖、sitemap、嵌入頁連結的網址都含子路徑", asyn
     const html = await (await request.get(`${BASE}${query}`)).text();
     const image = /property="og:image" content="([^"]+)"/.exec(html)![1]!.replaceAll("&amp;", "&");
     const url = new URL(image);
+    expect(url.hostname).not.toBe("localhost");
     expect(url.pathname).toMatch(new RegExp(`^${BASE}/(og|opengraph-image)`));
     const response = await request.get(url.pathname + url.search);
     expect(response.status()).toBe(200);
