@@ -1,16 +1,16 @@
 "use client";
 
 import { useRef, type KeyboardEvent } from "react";
+import { useT } from "@/i18n/context";
 
 export const VIEWS = ["section", "junction"] as const;
 export type View = (typeof VIEWS)[number];
-
-const LABELS: Record<View, string> = { section: "斷面設計", junction: "路口安全檢視" };
 
 export const viewTabId = (view: View) => `view-tab-${view}`;
 export const viewPanelId = (view: View) => `view-panel-${view}`;
 
 export function ViewTabs({ view, onChange }: { view: View; onChange: (view: View) => void }) {
+  const t = useT();
   const refs = useRef<Partial<Record<View, HTMLButtonElement | null>>>({});
 
   function handleKey(event: KeyboardEvent) {
@@ -29,7 +29,7 @@ export function ViewTabs({ view, onChange }: { view: View; onChange: (view: View
   }
 
   return (
-    <div role="tablist" aria-label="檢視方式" className="flex gap-2 border-b border-(--border)">
+    <div role="tablist" aria-label={t.views.label} className="flex gap-2 border-b border-(--border)">
       {VIEWS.map((item) => (
         <button
           key={item}
@@ -50,7 +50,7 @@ export function ViewTabs({ view, onChange }: { view: View; onChange: (view: View
               : "border-transparent text-(--muted) hover:text-(--text)"
           }`}
         >
-          {LABELS[item]}
+          {t.views[item]}
         </button>
       ))}
     </div>

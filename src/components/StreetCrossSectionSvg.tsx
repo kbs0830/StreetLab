@@ -1,11 +1,12 @@
 "use client";
 
 import { useId } from "react";
-import { SEGMENT_CATALOG } from "@/domain/catalog";
 import { evaluateClimate } from "@/domain/climate";
 import { DIRECTION_ARROWS, resolveDirections } from "@/domain/direction";
 import { fitSegmentName, staggerLabels } from "@/domain/label-layout";
 import type { SegmentKind, StreetDesign } from "@/domain/types";
+import { useT } from "@/i18n/context";
+import { displayName } from "@/i18n/names";
 
 interface StreetCrossSectionSvgProps {
   design: StreetDesign;
@@ -327,6 +328,8 @@ export function StreetCrossSectionSvg({
   className = "",
   showShade = false,
 }: StreetCrossSectionSvgProps) {
+  const t = useT();
+  const d = t.diagram;
   const hatchId = useId();
   const shadeId = useId();
   const { viewW: VIEW_W, bldgW: BLDG_W, windowX, minIconScale } = LAYOUTS[layout];
@@ -361,7 +364,7 @@ export function StreetCrossSectionSvg({
       fontSize,
       // 等寬字每個字約 0.62 em
       labelW: dimText.length * fontSize * 0.62,
-      nameLines: fitSegmentName(SEGMENT_CATALOG[seg.kind], segW, NAME_SIZE),
+      nameLabel: fitSegmentName(t.segments[seg.kind], segW, NAME_SIZE),
       direction: directions[index] ?? null,
     };
   });
@@ -372,13 +375,23 @@ export function StreetCrossSectionSvg({
   const deepest = Math.max(0, ...labelLevels.map((level) => level ?? 0));
   // 名稱排在所有寬度標註之下，直排時再把畫布加高
   const nameY = GROUND_Y + 49 + deepest * LABEL_STEP;
-  const nameRows = Math.max(1, ...columns.map(({ nameLines }) => nameLines.length));
-  const viewH = nameY + (nameRows - 1) * NAME_LINE + 49;
+  // 名稱區的高度：橫排一行、中日文直排數行、拉丁字母轉 90 度時是整個字串的長度
+  const nameHeight = Math.max(
+    0,
+    ...columns.map(({ nameLabel: { lines, rotated } }) =>
+      rotated ? (lines[0]?.length ?? 0) * NAME_SIZE * 0.6 - NAME_LINE : (lines.length - 1) * NAME_LINE,
+    ),
+  );
+  const viewH = nameY + nameHeight + 49;
 
   const summary = design.segments
-    .map((s) => `${SEGMENT_CATALOG[s.kind].zh} ${s.widthM} 公尺`)
-    .join("、");
-  const overflowNote = overflowM > 0 ? `，超出路權 ${overflowM.toFixed(2)} 公尺` : "";
+    .map((s) => d.summaryItem(t.segments[s.kind].name, s.widthM))
+    .join(d.summaryJoin);
+
+  const total = d.total(design.rowWidthM.toFixed(1), totalUsed.toFixed(2));
+  // 底板寬度依文字估算：中日文一個字寬，其餘約 0.6
+  const plate =
+    [...total].reduce((sum, c) => sum + (c.charCodeAt(0) > 0x2e80 ? 11 : 6.6), 0) + 12;
 
   return (
     <svg
@@ -386,7 +399,12 @@ export function StreetCrossSectionSvg({
       viewBox={`0 0 ${VIEW_W} ${viewH}`}
       // 有可操作的元件時不能用 img，否則輔助科技會把裡面的按鈕藏起來
       role={onSelect && !narrow ? "group" : "img"}
-      aria-label={`${design.name}（路權 ${design.rowWidthM} 公尺${overflowNote}）：由左至右為 ${summary}`}
+      aria-label={d.summary(
+        displayName(t, design.name),
+        design.rowWidthM,
+        overflowM > 0 ? overflowM.toFixed(2) : null,
+        summary,
+      )}
       className={`h-auto w-full select-none ${className}`}
     >
       {/* Paper canvas backdrop */}
@@ -426,8 +444,7 @@ export function StreetCrossSectionSvg({
 
       {/* Segments */}
       {columns.map((column) => {
-        const { seg, index, x, segW, cx, text, dimText, fontSize, nameLines, direction } = column;
-        const spec = SEGMENT_CATALOG[seg.kind];
+        const { seg, index, x, segW, cx, text, dimText, fontSize, nameLabel, direction } = column;
         const raised = isRaised(seg.kind);
         const topY = raised ? GROUND_Y - 8 : GROUND_Y;
         const slabH = raised ? 20 : 12;
@@ -529,16 +546,25 @@ export function StreetCrossSectionSvg({
                 {dimText}
               </text>
             )}
-            {nameLines.length > 0 && (
+            {nameLabel.lines.length > 0 && (
               <text
                 data-name-label
                 textAnchor="middle"
                 fontSize={NAME_SIZE}
                 fill="var(--svg-muted)"
+                {...(nameLabel.rotated && {
+                  textAnchor: "end",
+                  transform: `rotate(-90 ${cx} ${nameY - NAME_SIZE})`,
+                })}
               >
-                {nameLines.map((line, row) => (
+                {nameLabel.lines.map((line, row) => (
                   // 直排時同一個字可能出現兩次，行號才是唯一的
-                  <tspan key={row} x={cx} y={nameY + row * NAME_LINE}>
+                  <tspan
+                    key={row}
+                    x={cx}
+                    y={nameLabel.rotated ? nameY - NAME_SIZE : nameY + row * NAME_LINE}
+                    dy={nameLabel.rotated ? NAME_SIZE * 0.35 : undefined}
+                  >
                     {line}
                   </tspan>
                 ))}
@@ -552,7 +578,7 @@ export function StreetCrossSectionSvg({
                   role: "button",
                   tabIndex: 0,
                   "aria-pressed": isSelected,
-                  "aria-label": `第 ${index + 1} 段 ${spec.zh} ${text}，選取並調整寬度`,
+                  "aria-label": d.segmentButton(index + 1, t.segments[seg.kind].name, text),
                 })}
                 className="svg-segment cursor-pointer"
                 onClick={() => onSelect(seg.id)}
@@ -604,7 +630,7 @@ export function StreetCrossSectionSvg({
             </g>
           ))}
           <text x={ROAD_X} y="26" fontSize="10" fill="var(--svg-ink)">
-            斜線：正午遮蔭示意，模型假設（未查證）
+            {d.shadeNote}
           </text>
         </g>
       )}
@@ -651,7 +677,7 @@ export function StreetCrossSectionSvg({
             fontWeight="600"
             fill="var(--svg-warn)"
           >
-            超出路權 {overflowM.toFixed(2)} m
+            {d.overflow(overflowM.toFixed(2))}
           </text>
         </g>
       )}
@@ -681,7 +707,7 @@ export function StreetCrossSectionSvg({
         <line x1={ROAD_X} y1={viewH - 22} x2={ROAD_X} y2={viewH - 14} />
         <line x1={rowEndX} y1={viewH - 22} x2={rowEndX} y2={viewH - 14} />
       </g>
-      <rect x={VIEW_W / 2 - 118} y={viewH - 26} width="236" height="16" fill="var(--svg-bg)" />
+      <rect x={VIEW_W / 2 - plate / 2} y={viewH - 26} width={plate} height="16" fill="var(--svg-bg)" />
       <text
         x={VIEW_W / 2}
         y={viewH - 14}
@@ -690,7 +716,7 @@ export function StreetCrossSectionSvg({
         fontFamily={MONO}
         fill="var(--svg-ink)"
       >
-        路權總寬 {design.rowWidthM.toFixed(1)} m（已用 {totalUsed.toFixed(2)} m）
+        {total}
       </text>
     </svg>
   );

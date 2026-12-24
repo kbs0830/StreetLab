@@ -1,5 +1,5 @@
+import type { Dict } from "../i18n/zh";
 import { buildDeltaTiles } from "./compare";
-import { DISCLAIMER } from "./disclaimer";
 import { fitText } from "./fit-text";
 import type { StreetDesign, StreetMetrics } from "./types";
 
@@ -128,7 +128,7 @@ async function loadSvgImage(svgEl: SVGSVGElement, theme: CardTheme): Promise<HTM
     const img = new Image();
     await new Promise<void>((resolve, reject) => {
       img.addEventListener("load", () => resolve(), { once: true });
-      img.addEventListener("error", () => reject(new Error("SVG 圖片載入失敗")), { once: true });
+      img.addEventListener("error", () => reject(new Error("SVG image failed to load")), { once: true });
       img.src = url;
     });
     return img;
@@ -142,13 +142,13 @@ const INNER_W = W - 112;
 const SANS = "system-ui, -apple-system, sans-serif";
 const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
-function createCard(height: number, colors: CardPalette) {
+function createCard(height: number, colors: CardPalette, { card }: Dict) {
   const scale = 2;
   const canvas = document.createElement("canvas");
   canvas.width = W * scale;
   canvas.height = height * scale;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("無法建立 2D 畫布");
+  if (!ctx) throw new Error("2D canvas unavailable");
 
   ctx.scale(scale, scale);
 
@@ -161,7 +161,7 @@ function createCard(height: number, colors: CardPalette) {
 
   ctx.fillStyle = colors.muted;
   ctx.font = `500 14px ${MONO}`;
-  ctx.fillText("STREETLAB · 台灣人本街道斷面實驗室", 56, 68);
+  ctx.fillText(card.kicker, 56, 68);
 
   return { canvas, ctx };
 }
@@ -230,6 +230,7 @@ interface CardOptions {
   theme: CardTheme;
   /** 進階參數被改過時，圖卡要註明數字不是預設條件算的 */
   customParams: boolean;
+  dict: Dict;
   /** 右上角的一行附註，例如挑戰成績 */
   note?: string | undefined;
 }
@@ -238,7 +239,7 @@ function saveCard(
   canvas: HTMLCanvasElement,
   ctx: CanvasRenderingContext2D,
   footerY: number,
-  { filename, theme, customParams, note }: CardOptions,
+  { filename, theme, customParams, note, dict }: CardOptions,
 ): void {
   if (note) {
     ctx.fillStyle = CARD_PALETTES[theme].accent;
@@ -250,8 +251,8 @@ function saveCard(
   ctx.fillStyle = CARD_PALETTES[theme].muted;
   ctx.font = `400 12px ${MONO}`;
   const lines = [
-    `${customParams ? "使用自訂模型參數。" : ""}運人量為模型估算；LOS 門檻：2022 年臺灣公路容量手冊表 19.5。出處詳見 github.com/kbs0830/StreetLab（docs/MODEL.md） · PINGWEI LI`,
-    DISCLAIMER,
+    `${customParams ? dict.card.custom : ""}${dict.card.footer}`,
+    dict.disclaimer,
   ];
   lines.forEach((line, i) => ctx.fillText(line, 56, footerY + i * 17, INNER_W));
 
@@ -275,10 +276,11 @@ export async function downloadPngShareCard(
   options: CardOptions,
 ): Promise<void> {
   const colors = CARD_PALETTES[options.theme];
+  const { card, locale } = options.dict;
   const img = await loadSvgImage(svgEl, options.theme);
-  const { canvas, ctx } = createCard(630, colors);
+  const { canvas, ctx } = createCard(630, colors, options.dict);
 
-  drawFitted(ctx, colors, `${design.name}（${design.rowWidthM} m）`, [30, 26, 22, 18], (lines) =>
+  drawFitted(ctx, colors, card.title(design.name, design.rowWidthM), [30, 26, 22, 18], (lines) =>
     lines === 1 ? [112] : [100, 128],
   );
 
@@ -292,18 +294,25 @@ export async function downloadPngShareCard(
     colors,
     [
       {
-        label: "估算運人量（雙向合計／單向最大）",
-        value: `${metrics.capacityPph.total.toLocaleString("en-US")}／${metrics.peakDirectionPphpd.toLocaleString("en-US")} 人／時`,
+        label: card.capacity,
+        value: card.capacityValue(
+          metrics.capacityPph.total.toLocaleString(locale),
+          metrics.peakDirectionPphpd.toLocaleString(locale),
+        ),
         color: colors.accent,
       },
       {
-        label: "高齡者過街秒數（0.8 m/s）",
-        value: `${metrics.crossingTimeSeniorS} 秒（${metrics.maxContinuousCrossingM} m）`,
+        label: card.senior,
+        value: card.seniorValue(metrics.crossingTimeSeniorS, metrics.maxContinuousCrossingM),
         color: colors.text,
       },
       {
-        label: "實體人行道／服務水準（左・右）",
-        value: `${metrics.physicalSidewalkWidthM.toFixed(2)} m · LOS ${metrics.sides.left.los}・${metrics.sides.right.los}`,
+        label: card.sidewalk,
+        value: card.sidewalkValue(
+          metrics.physicalSidewalkWidthM.toFixed(2),
+          metrics.sides.left.los,
+          metrics.sides.right.los,
+        ),
         color: colors.text,
       },
     ],
@@ -340,17 +349,17 @@ export async function downloadPngCompareCard(
     { placed: [], bottom: 136 },
   );
   const height = bottom + 112 + 76;
-  const { canvas, ctx } = createCard(height, colors);
+  const { canvas, ctx } = createCard(height, colors, options.dict);
 
   ctx.fillStyle = colors.text;
   ctx.font = `600 30px ${SANS}`;
-  ctx.fillText("改善前後對照 · Before / After", 56, 112);
+  ctx.fillText(options.dict.card.compareTitle, 56, 112);
 
   for (const side of placed) {
     drawFitted(
       ctx,
       colors,
-      `${side.badge} · ${side.design.name}（${side.design.rowWidthM} m）`,
+      `${side.badge} · ${options.dict.card.title(side.design.name, side.design.rowWidthM)}`,
       [20, 18, 16],
       (lines) => (lines === 1 ? [side.top + 48] : [side.top + 28, side.top + 52]),
     );
@@ -360,7 +369,7 @@ export async function downloadPngCompareCard(
   drawBoxes(
     ctx,
     colors,
-    buildDeltaTiles(before.metrics, after.metrics).map((tile) => ({
+    buildDeltaTiles(before.metrics, after.metrics, options.dict).map((tile) => ({
       label: tile.label,
       value: tile.value,
       detail: tile.detail,

@@ -25,6 +25,8 @@ import { resolveDesign } from "@/domain/deep-link";
 import { evaluateStreet } from "@/domain/metrics";
 import { DEFAULT_MODEL_PARAMS, hasCustomParams, type ModelParams } from "@/domain/model-params";
 import { DEFAULT_PRESET, STREET_PRESETS } from "@/domain/presets";
+import { useT } from "@/i18n/context";
+import { displayName } from "@/i18n/names";
 import type { RuleId } from "@/domain/rules";
 import type { LaneDirection, SegmentKind, StreetDesign } from "@/domain/types";
 import { encodeStreetParams } from "@/domain/url-codec";
@@ -34,11 +36,13 @@ import { ChallengePanel } from "./ChallengePanel";
 import { ClimateCard } from "./ClimateCard";
 import { DraftInput } from "./DraftInput";
 import { DraftsPanel } from "./DraftsPanel";
+import { LanguageSwitch } from "./LanguageSwitch";
 import { ViewTabs, viewPanelId, viewTabId } from "./junction/ViewTabs";
 import { MetricsDashboard } from "./MetricsDashboard";
 import { ModelReferenceModal } from "./ModelReferenceModal";
 import { PrintReport } from "./PrintReport";
 import { SegmentEditor } from "./SegmentEditor";
+import { StandardsCard } from "./StandardsCard";
 import { StreetCrossSectionSvg } from "./StreetCrossSectionSvg";
 import { readTheme, saveTheme, subscribeTheme, type ThemeChoice } from "./theme";
 
@@ -48,8 +52,12 @@ const JUNCTION_SVG_ID = "streetlab-junction-svg";
 // 掃掠計算要上百毫秒，超過 Cloudflare Workers 單次請求的 CPU 上限，所以只在瀏覽器算
 const JunctionView = dynamic(
   () => import("./junction/JunctionView").then((mod) => mod.JunctionView),
-  { ssr: false, loading: () => <p className="text-xs text-(--muted)">正在計算路口平面圖</p> },
+  { ssr: false, loading: () => <JunctionLoading /> },
 );
+
+function JunctionLoading() {
+  return <p className="text-xs text-(--muted)">{useT().views.junctionLoading}</p>;
+}
 
 const queryParsers = {
   w: parseAsString,
@@ -89,6 +97,8 @@ function subscribeSystemDark(onChange: () => void) {
 }
 
 export function StreetLabApp() {
+  const t = useT();
+  const a = t.app;
   const [params, setParams] = useQueryStates(queryParsers, {
     history: "replace",
     shallow: true,
@@ -170,7 +180,7 @@ export function StreetLabApp() {
     }
     writeDesign(target.design);
     setSelectedId(target.selectedId);
-    setStatusMsg(direction === "undo" ? "已復原上一步" : "已重做");
+    setStatusMsg(direction === "undo" ? a.undone : a.redone);
   }
 
   const onHistoryKey = useEffectEvent((event: globalThis.KeyboardEvent) => {
@@ -203,17 +213,16 @@ export function StreetLabApp() {
   function applyPreset(presetId: string) {
     const preset = STREET_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
-    loadDesign(preset.design, `已載入模板：${preset.label}`);
+    loadDesign(preset.design, a.presetLoaded(t.presets[preset.id].label));
     setLastPresetId(preset.id);
   }
 
   function handleLoadCase(streetCase: StreetCase, side: "before" | "after") {
-    const sideLabel = side === "before" ? "改善前" : "改善後";
-    loadDesign(streetCase[side], `已載入案例：${streetCase.title}（${sideLabel}）`);
+    loadDesign(streetCase[side], a.caseLoaded(t.caseText[streetCase.id].title, side));
   }
 
   function handleCompareCase(streetCase: StreetCase) {
-    loadDesign(streetCase.after, `已開啟案例前後對照：${streetCase.title}`);
+    loadDesign(streetCase.after, a.caseCompared(t.caseText[streetCase.id].title));
     const encoded = encodeStreetParams(streetCase.before);
     void setParams({
       cmp: CUSTOM_BASELINE_ID,
@@ -224,7 +233,7 @@ export function StreetLabApp() {
   }
 
   function handleStartChallenge(next: Challenge) {
-    loadDesign(next.start, `已開始挑戰：${next.title}。可用復原回到原本的設計`);
+    loadDesign(next.start, a.challengeStarted(t.challenges.list[next.id].title));
     void setParams({ ch: next.id });
   }
 
@@ -234,7 +243,7 @@ export function StreetLabApp() {
       (d) => d.name === design.name,
     );
     if (fromCase) {
-      loadDesign(fromCase, `已重設為案例：${fromCase.name}`);
+      loadDesign(fromCase, a.caseReset(displayName(t, fromCase.name)));
       return;
     }
     const current = STREET_PRESETS.find((p) => p.design.name === design.name);
@@ -280,7 +289,7 @@ export function StreetLabApp() {
     const next = mirrorLeftHalf(design.segments);
     commitDesign({ ...design, segments: next });
     setSelectedId(next[0]?.id ?? null);
-    setStatusMsg("已依左半段左右對稱鏡像");
+    setStatusMsg(a.mirrored);
   }
 
   function toggleCompare() {
@@ -298,7 +307,7 @@ export function StreetLabApp() {
 
   function handleUseCurrentAsBaseline() {
     setCustomBaseline(design);
-    setStatusMsg("已把目前設計設為對照基準");
+    setStatusMsg(a.baselineSet);
   }
 
   /** 草稿匣與匯入檔的設計；走 commitDesign，才能用復原退回 */
@@ -316,9 +325,9 @@ export function StreetLabApp() {
   async function handleCopyLink() {
     try {
       await navigator.clipboard.writeText(window.location.href);
-      setStatusMsg("已複製分享連結");
+      setStatusMsg(a.linkCopied);
     } catch {
-      setStatusMsg("無法存取剪貼簿，請直接複製瀏覽器網址列");
+      setStatusMsg(a.clipboardBlocked);
     }
   }
 
@@ -327,19 +336,24 @@ export function StreetLabApp() {
       const plan = document.getElementById(JUNCTION_SVG_ID);
       if (!(plan instanceof SVGSVGElement)) return;
       downloadSvgFile(plan, `streetlab-${design.rowWidthM}m-junction.svg`, cardTheme);
-      setStatusMsg("已下載路口平面圖 SVG");
+      setStatusMsg(a.junctionSvgDone);
       return;
     }
     const el = document.getElementById(MAIN_SVG_ID);
     if (!(el instanceof SVGSVGElement)) return;
     downloadSvgFile(el, `streetlab-${design.rowWidthM}m.svg`, cardTheme);
-    setStatusMsg("已下載向量 SVG 斷面圖");
+    setStatusMsg(a.svgDone);
+  }
+
+  /** 圖卡上的名稱跟著語言 */
+  function shown(value: StreetDesign): StreetDesign {
+    return { ...value, name: displayName(t, value.name) };
   }
 
   function challengeNote(): string | undefined {
     if (!challenge) return undefined;
     const { passed, results, complete } = evaluateChallenge(challenge, design);
-    return `挑戰「${challenge.title}」${complete ? "通過" : "進行中"} ${passed}／${results.length}（遊戲規則，非法規）`;
+    return a.challengeNote(t.challenges.list[challenge.id].title, complete, passed, results.length);
   }
 
   async function handleDownloadPng() {
@@ -350,6 +364,7 @@ export function StreetLabApp() {
       theme: cardTheme,
       customParams: hasCustomParams(modelParams),
       note: challengeNote(),
+      dict: t,
     };
     try {
       const beforeEl = document.getElementById(BEFORE_SVG_ID);
@@ -360,16 +375,16 @@ export function StreetLabApp() {
         afterEl instanceof SVGSVGElement
       ) {
         await downloadPngCompareCard(
-          { svgEl: beforeEl, design: baseline.design, metrics: baselineMetrics },
-          { svgEl: afterEl, design, metrics },
+          { svgEl: beforeEl, design: shown(baseline.design), metrics: baselineMetrics },
+          { svgEl: afterEl, design: shown(design), metrics },
           options,
         );
       } else {
-        await downloadPngShareCard({ svgEl: el, design, metrics }, options);
+        await downloadPngShareCard({ svgEl: el, design: shown(design), metrics }, options);
       }
-      setStatusMsg("已匯出 2× 高解析 PNG 分享圖卡");
+      setStatusMsg(a.pngDone);
     } catch {
-      setStatusMsg("PNG 圖卡匯出失敗，請稍後再試");
+      setStatusMsg(a.pngFailed);
     }
   }
 
@@ -390,17 +405,18 @@ export function StreetLabApp() {
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-(--border) pb-6">
         <div className="space-y-2">
           <p className="font-mono text-xs tracking-wider text-(--muted)">
-            STREETLAB · 台灣人本街道斷面實驗室
+            {a.kicker}
           </p>
           <h1 className="text-2xl font-medium tracking-tight sm:text-3xl">
-            街道路權分配與運人效率試算
+            {a.heading}
           </h1>
           <p className="max-w-2xl text-xs leading-relaxed text-(--muted) sm:text-sm">
-            免登入、網址即設計稿。調整台灣都市常見路權配置，即時對照運人容量（雙向合計，人／小時）、行人服務水準與過街安全。
+            {a.intro}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <LanguageSwitch />
           <button
             type="button"
             hidden={view === "junction"}
@@ -412,7 +428,7 @@ export function StreetLabApp() {
                 : "border-(--field-border) bg-(--surface) text-(--text) hover:border-(--accent)"
             }`}
           >
-            {compareEnabled ? "關閉前後對照" : "開啟前後對照"}
+            {compareEnabled ? a.compareOff : a.compareOn}
           </button>
           {(["undo", "redo"] as const).map((direction) => {
             const steps = direction === "undo" ? history.past : history.future;
@@ -426,10 +442,10 @@ export function StreetLabApp() {
                 aria-keyshortcuts={
                   direction === "undo" ? "Control+Z Meta+Z" : "Control+Shift+Z Meta+Shift+Z"
                 }
-                title={direction === "undo" ? "Ctrl／⌘ + Z" : "Ctrl／⌘ + Shift + Z"}
+                title={direction === "undo" ? "Ctrl/⌘ + Z" : "Ctrl/⌘ + Shift + Z"}
                 className="min-h-10 rounded-sm border border-(--field-border) bg-(--bg) px-3 text-xs hover:border-(--accent) aria-disabled:opacity-35"
               >
-                {direction === "undo" ? "復原" : "重做"}
+                {direction === "undo" ? a.undo : a.redo}
               </button>
             );
           })}
@@ -438,17 +454,17 @@ export function StreetLabApp() {
             onClick={() => void handleCopyLink()}
             className="min-h-10 rounded-sm border border-(--field-border) bg-(--bg) px-3 text-xs hover:border-(--accent)"
           >
-            複製分享連結
+            {a.copyLink}
           </button>
           <label className="inline-flex items-center gap-1.5 text-xs text-(--muted)">
-            <span>匯出配色</span>
+            <span>{a.exportTheme}</span>
             <select
               value={cardTheme}
               onChange={(e) => setCardTheme(e.target.value === "dark" ? "dark" : "light")}
               className="min-h-10 rounded-sm border border-(--field-border) bg-(--bg) px-2 text-xs text-(--text)"
             >
-              <option value="light">淺色</option>
-              <option value="dark">深色</option>
+              <option value="light">{a.light}</option>
+              <option value="dark">{a.dark}</option>
             </select>
           </label>
           <button
@@ -456,7 +472,7 @@ export function StreetLabApp() {
             onClick={handleDownloadSvg}
             className="min-h-10 rounded-sm border border-(--field-border) bg-(--bg) px-3 text-xs hover:border-(--accent)"
           >
-            匯出 SVG
+            {a.exportSvg}
           </button>
           <button
             type="button"
@@ -464,22 +480,22 @@ export function StreetLabApp() {
             onClick={() => void handleDownloadPng()}
             className="min-h-10 rounded-sm border border-(--field-border) bg-(--bg) px-3 text-xs hover:border-(--accent)"
           >
-            匯出 PNG 圖卡
+            {a.exportPng}
           </button>
           <button
             type="button"
             onClick={() => window.print()}
             className="min-h-10 rounded-sm border border-(--field-border) bg-(--bg) px-3 text-xs hover:border-(--accent)"
           >
-            列印／PDF 報告
+            {a.print}
           </button>
           <button
             type="button"
             onClick={toggleTheme}
-            aria-label="切換淺色或深色模式"
+            aria-label={a.toggleTheme}
             className="min-h-10 rounded-sm border border-(--field-border) bg-(--bg) px-3 font-mono text-xs hover:border-(--accent)"
           >
-            {isDark ? "淺色" : "深色"}
+            {isDark ? a.light : a.dark}
           </button>
         </div>
       </header>
@@ -495,31 +511,31 @@ export function StreetLabApp() {
       )}
       {fromUrl.unknownPreset && (
         <p className="rounded-sm border border-(--warn) bg-(--warn-lt) px-3.5 py-2 text-xs text-(--text)">
-          網址指定的模板不存在，已改用預設模板。
+          {t.notices.unknownPreset}
         </p>
       )}
       {fromUrl.invalidQuery && (
         <p className="rounded-sm border border-(--warn) bg-(--warn-lt) px-3.5 py-2 text-xs text-(--text)">
-          網址中的斷面參數格式無效，已自動退回預設模板。
+          {t.notices.invalidQuery}
         </p>
       )}
       {baseline.invalid && (
         <p className="rounded-sm border border-(--warn) bg-(--warn-lt) px-3.5 py-2 text-xs text-(--text)">
-          網址中的對照基準參數格式無效，已自動退回預設模板。
+          {t.notices.invalidBaseline}
         </p>
       )}
 
       {/* Preset selector bar */}
-      <section aria-label="預設台灣與跨國街道模板" className="space-y-2">
+      <section aria-label={a.presetsRegion} className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xs font-medium text-(--muted)">
-            快速載入模板 · Taiwan / Japan / Netherlands Presets
+            {a.presetsHeading}
           </h2>
           <label className="inline-flex items-center gap-2 text-xs text-(--muted)">
-            <span>設計名稱</span>
+            <span>{a.designName}</span>
             <DraftInput
               type="text"
-              value={design.name}
+              value={displayName(t, design.name)}
               maxLength={80}
               onCommit={(name) => {
                 if (name.trim()) commitDesign({ ...design, name });
@@ -534,7 +550,7 @@ export function StreetLabApp() {
             onClick={handleReset}
             className="min-h-10 rounded-sm border border-(--field-border) bg-(--bg) px-3 text-xs hover:border-(--accent)"
           >
-            重設為目前模板
+            {a.reset}
           </button>
           {STREET_PRESETS.map((preset) => {
             const active =
@@ -555,7 +571,7 @@ export function StreetLabApp() {
                 <span className="mr-1.5 font-mono text-[10px] text-(--accent)">
                   {preset.region}
                 </span>
-                <span>{preset.label}</span>
+                <span>{t.presets[preset.id].label}</span>
               </button>
             );
           })}
@@ -596,13 +612,13 @@ export function StreetLabApp() {
           <>
               {/* Main SVG Cross-Section */}
               <section
-                aria-label="街道斷面工程圖"
+                aria-label={a.diagramRegion}
                 className="rounded-sm border border-(--border) bg-(--surface) p-4 sm:p-6 space-y-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-medium">{design.name}</span>
+                  <span className="font-medium">{displayName(t, design.name)}</span>
                   <span className="font-mono text-(--muted)">
-                    點選任一斷面可直接選取並於下方微調寬度
+                    {a.diagramHint}
                   </span>
                   <label className="flex min-h-8 items-center gap-2">
                     <input
@@ -611,7 +627,7 @@ export function StreetLabApp() {
                       onChange={(e) => setShowShade(e.target.checked)}
                       className="size-6 accent-(--accent)"
                     />
-                    顯示遮蔭範圍
+                    {a.showShade}
                   </label>
                 </div>
                 <div className="rounded-sm border border-(--border) bg-(--bg) p-2">
@@ -667,6 +683,8 @@ export function StreetLabApp() {
 
               <ClimateCard design={design} />
 
+              <StandardsCard design={design} />
+
               {/* Metrics & diagnostics */}
               <MetricsDashboard
                 design={design}
@@ -688,7 +706,7 @@ export function StreetLabApp() {
       {/* Footer */}
       <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-(--border) pt-6 text-xs text-(--muted)">
         <p>
-          StreetLab · PINGWEI LI · 運輸學試算與模型假設公開於{" "}
+          {a.footer}{" "}
           <a
             href="https://github.com/kbs0830/StreetLab"
             target="_blank"
@@ -703,7 +721,7 @@ export function StreetLabApp() {
           onClick={() => openModel()}
           className="underline underline-offset-4 hover:text-(--accent)"
         >
-          法規出處與模型假設
+          {a.openModel}
         </button>
       </footer>
 

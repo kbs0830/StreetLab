@@ -5,6 +5,8 @@ import { CUSTOM_BASELINE_ID } from "@/domain/baseline";
 import { buildDeltaTiles } from "@/domain/compare";
 import { STREET_PRESETS } from "@/domain/presets";
 import type { StreetDesign, StreetMetrics } from "@/domain/types";
+import { useT } from "@/i18n/context";
+import { displayName } from "@/i18n/names";
 import { StreetCrossSectionSvg } from "./StreetCrossSectionSvg";
 
 export const BEFORE_SVG_ID = "streetlab-before-svg";
@@ -45,7 +47,9 @@ export function BeforeAfterPanel({
   currentMetrics,
   showShade,
 }: BeforeAfterPanelProps) {
-  const tiles = buildDeltaTiles(baselineMetrics, currentMetrics);
+  const t = useT();
+  const c = t.compare;
+  const tiles = buildDeltaTiles(baselineMetrics, currentMetrics, t);
   const isWide = useSyncExternalStore(
     subscribeWide,
     () => window.matchMedia(WIDE_QUERY).matches,
@@ -71,47 +75,49 @@ export function BeforeAfterPanel({
 
   const panels = {
     before: {
-      tab: "改善前 Before",
-      badge: "BEFORE",
+      tab: c.beforeTab,
+      badge: c.beforeBadge,
       design: baselineDesign,
       svgId: BEFORE_SVG_ID,
-      regionLabel: "改善前斷面圖",
+      regionLabel: c.beforeRegion,
     },
     after: {
-      tab: "改善後 After",
-      badge: "AFTER（編輯中）",
+      tab: c.afterTab,
+      badge: c.afterBadge,
       design: currentDesign,
       svgId: AFTER_SVG_ID,
-      regionLabel: "改善後斷面圖",
+      regionLabel: c.afterRegion,
     },
   };
 
   return (
     <section
-      aria-label="改善前後對照模式"
+      aria-label={c.region}
       className="rounded-sm border border-(--accent) bg-(--surface) p-5 space-y-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-medium">改善前後對照 · Before / After</h2>
+          <h2 className="text-sm font-medium">{c.heading}</h2>
           <p className="text-xs text-(--muted)">
-            固定對照基準，量化目前編輯斷面帶來的運人效率與安全改善
+            {c.intro}
           </p>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs">
-            <span className="text-(--muted)">對照基準（Before）</span>
+            <span className="text-(--muted)">{c.baseline}</span>
             <select
               value={baselineId}
               onChange={(e) => onBaselineChange(e.target.value)}
               className="min-h-10 min-w-0 max-w-full rounded-sm border border-(--field-border) bg-(--bg) px-2.5 text-xs text-(--text)"
             >
               {customBaseline && (
-                <option value={CUSTOM_BASELINE_ID}>自訂：{customBaseline.name}</option>
+                <option value={CUSTOM_BASELINE_ID}>
+                  {c.custom(displayName(t, customBaseline.name))}
+                </option>
               )}
               {STREET_PRESETS.map((p) => (
                 <option key={p.id} value={p.id}>
-                  [{p.region}] {p.label}
+                  [{p.region}] {t.presets[p.id].label}
                 </option>
               ))}
             </select>
@@ -121,7 +127,7 @@ export function BeforeAfterPanel({
             onClick={onUseCurrentAsBaseline}
             className="min-h-10 rounded-sm border border-(--field-border) bg-(--bg) px-3 text-xs hover:border-(--accent)"
           >
-            把目前設計設為對照基準
+            {c.useCurrent}
           </button>
         </div>
       </div>
@@ -144,7 +150,7 @@ export function BeforeAfterPanel({
       </dl>
 
       {!isWide && (
-        <div role="tablist" aria-label="改善前後斷面圖" className="flex gap-2">
+        <div role="tablist" aria-label={c.tabsLabel} className="flex gap-2">
           {SIDES.map((side) => (
             <button
               key={side}
@@ -195,7 +201,7 @@ export function BeforeAfterPanel({
                 >
                   {panel.badge}
                 </span>
-                <span className="min-w-0 font-medium wrap-anywhere">{panel.design.name}</span>
+                <span className="min-w-0 font-medium wrap-anywhere">{displayName(t, panel.design.name)}</span>
               </div>
               <div role="region" aria-label={panel.regionLabel}>
                 <StreetCrossSectionSvg

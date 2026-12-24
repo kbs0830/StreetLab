@@ -1,3 +1,4 @@
+import { zh } from "../i18n/zh";
 import { describe, expect, it } from "vitest";
 import { evaluateStreet } from "./metrics";
 import { STREET_PRESETS } from "./presets";
@@ -19,8 +20,10 @@ describe("fire access", () => {
     expect(find("fire-access", [["motor-lane", 3], ["motor-lane", 3]])?.severity).toBe("pass");
     const between = find("fire-access", [["motor-lane", 3.5]]);
     expect(between?.severity).toBe("pass");
-    expect(between?.detail).toContain("六層以上");
-    expect(find("fire-access", [["motor-lane", 4]])?.detail).not.toContain("六層以上");
+    expect(zh.diagnostics["fire-access"](between as never).detail).toContain("六層以上");
+    expect(zh.diagnostics["fire-access"](find("fire-access", [["motor-lane", 4]]) as never).detail).not.toContain(
+      "六層以上",
+    );
   });
 
   it("warns when islands, parking or protected bike lanes break the width", () => {
@@ -40,7 +43,9 @@ describe("door zone", () => {
     expect(find("door-zone", [["bike-lane-protected", 1.5], ["curb-zone", 2]])).toBeDefined();
     expect(find("door-zone", [["curb-zone", 2], ["bike-lane-painted", 1.5]])).toBeDefined();
     expect(
-      find("door-zone", [["bike-lane-painted", 1.5], ["buffer", 0.5], ["curb-zone", 2]])?.detail,
+      zh.diagnostics["door-zone"](
+        find("door-zone", [["bike-lane-painted", 1.5], ["buffer", 0.5], ["curb-zone", 2]]) as never,
+      ).detail,
     ).toContain("0.5 m");
   });
 
@@ -109,8 +114,8 @@ describe("narrow lanes", () => {
 describe("rule registry", () => {
   it("documents every rule, with a link whenever it claims a source", () => {
     for (const [id, rule] of Object.entries(RULES)) {
-      expect(rule.basis, id).not.toBe("");
-      if (rule.status !== "模型假設") expect("url" in rule, id).toBe(true);
+      expect(zh.rules[id as keyof typeof zh.rules].basis, id).not.toBe("");
+      if (rule.status !== "assumption") expect("url" in rule, id).toBe(true);
     }
   });
 

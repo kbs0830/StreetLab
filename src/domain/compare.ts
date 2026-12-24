@@ -1,3 +1,4 @@
+import type { Dict } from "../i18n/zh";
 import { SEGMENT_CATALOG } from "./catalog";
 import { flipDirection } from "./direction";
 import type {
@@ -10,7 +11,6 @@ import type {
 
 export interface ModeEfficiencyRow {
   group: ModeGroup;
-  label: string;
   widthM: number;
   widthSharePct: number;
   capacityPph: number;
@@ -60,16 +60,8 @@ export function computeModeEfficiency(
   const totalWidth = Math.max(metrics.usedWidthM, 0.01);
   const totalCap = Math.max(metrics.capacityPph.total, 1);
 
-  const labels: Record<ModeGroup, string> = {
-    pedestrian: "行人空間",
-    bike: "自行車道",
-    transit: "大眾運輸（公車／輕軌）",
-    motor: "汽機車車道",
-  };
-
   return (["pedestrian", "bike", "transit", "motor"] as const).map((group) => ({
     group,
-    label: labels[group],
     widthM: round2(widths[group]),
     widthSharePct: round1((widths[group] / totalWidth) * 100),
     capacityPph: metrics.capacityPph[group],
@@ -118,8 +110,8 @@ interface DeltaTile {
   improved: boolean;
 }
 
-function signed(value: number): string {
-  return `${value > 0 ? "+" : ""}${value.toLocaleString("en-US")}`;
+function signed(value: number, locale = "en-US"): string {
+  return `${value > 0 ? "+" : ""}${value.toLocaleString(locale)}`;
 }
 
 function warningCount(metrics: StreetMetrics): number {
@@ -128,21 +120,25 @@ function warningCount(metrics: StreetMetrics): number {
 }
 
 /** 前後對照的四個重點數字；畫面與 PNG 圖卡共用同一份文字 */
-export function buildDeltaTiles(before: StreetMetrics, after: StreetMetrics): DeltaTile[] {
+export function buildDeltaTiles(
+  before: StreetMetrics,
+  after: StreetMetrics,
+  { compare: t, locale }: Dict,
+): DeltaTile[] {
   const d = compareMetrics(before, after);
   const sidewalkRange = `${before.physicalSidewalkWidthM}m → ${after.physicalSidewalkWidthM}m`;
   const sidewalkDetail =
     d.physicalSidewalkPct !== null
       ? `${signed(d.physicalSidewalkPct)}% · ${sidewalkRange}`
       : after.physicalSidewalkWidthM > 0
-        ? `原本沒有 · ${sidewalkRange}`
-        : "原本沒有，目前也沒有";
-  const capacityRange = `${before.capacityPph.total.toLocaleString("en-US")} → ${after.capacityPph.total.toLocaleString("en-US")}`;
+        ? t.sidewalkNew(sidewalkRange)
+        : t.sidewalkNone;
+  const capacityRange = `${before.capacityPph.total.toLocaleString(locale)} → ${after.capacityPph.total.toLocaleString(locale)}`;
 
   return [
     {
       id: "capacity",
-      label: "總運人量變化（雙向合計）",
+      label: t.capacity,
       value: signed(d.capacityDelta),
       detail:
         d.capacityPct !== null ? `${signed(d.capacityPct)}% · ${capacityRange}` : capacityRange,
@@ -150,23 +146,23 @@ export function buildDeltaTiles(before: StreetMetrics, after: StreetMetrics): De
     },
     {
       id: "crossing",
-      label: "高齡過街時間變化",
+      label: t.crossing,
       value: `${signed(d.seniorCrossingDeltaS)}s`,
       detail: `${before.crossingTimeSeniorS}s → ${after.crossingTimeSeniorS}s`,
       improved: d.seniorCrossingDeltaS <= 0,
     },
     {
       id: "sidewalk",
-      label: "實體人行道變化",
+      label: t.sidewalk,
       value: `${signed(d.physicalSidewalkDeltaM)}m`,
       detail: sidewalkDetail,
       improved: d.physicalSidewalkDeltaM >= 0,
     },
     {
       id: "warnings",
-      label: "安全警告數變化",
-      value: `${signed(d.warningCountDelta)} 項`,
-      detail: `${warningCount(before)} → ${warningCount(after)} 項`,
+      label: t.warnings,
+      value: t.items(signed(d.warningCountDelta)),
+      detail: t.items(`${warningCount(before)} → ${warningCount(after)}`),
       improved: d.warningCountDelta <= 0,
     },
   ];

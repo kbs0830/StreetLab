@@ -1,3 +1,4 @@
+import { zh } from "../i18n/zh";
 import { describe, expect, it } from "vitest";
 import { SEGMENT_CATALOG } from "./catalog";
 import { evaluateStreet, scooterLanePph } from "./metrics";
@@ -107,15 +108,17 @@ const sidewalk1m = (vp: number) =>
     { peakPedFlowPph: vp * 60, shyDistanceM: 0 },
   ).pedestrianLos;
 
-const refuge = (motorWidths: number[], island = false) =>
-  evaluateStreet({
+const refuge = (motorWidths: number[], island = false) => {
+  const found = evaluateStreet({
     name: "refuge",
     rowWidthM: 40,
     segments: [
       ...motorWidths.map((widthM, i) => ({ id: `m${i}`, kind: "motor-lane" as const, widthM })),
       ...(island ? [{ id: "r", kind: "refuge-island" as const, widthM: 2 }] : []),
     ],
-  }).diagnostics.find((d) => d.id === "missing-refuge-island")?.title;
+  }).diagnostics.find((d) => d.id === "missing-refuge-island");
+  return found && zh.diagnostics["missing-refuge-island"](found as never).title;
+};
 
 const narrow = (rowWidthM: number, widthM: number) =>
   evaluateStreet({

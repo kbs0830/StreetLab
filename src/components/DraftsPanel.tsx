@@ -9,6 +9,8 @@ import {
 } from "@/domain/design-file";
 import { MAX_DRAFTS, type Draft, type DraftStore } from "@/domain/drafts";
 import type { StreetDesign } from "@/domain/types";
+import { useT } from "@/i18n/context";
+import { displayName } from "@/i18n/names";
 import {
   clearDrafts,
   LOADING_DRAFTS,
@@ -39,6 +41,9 @@ function download(filename: string, text: string) {
 }
 
 export function DraftsPanel({ design, onLoad, onUseAsBaseline }: DraftsPanelProps) {
+  const t = useT();
+  const d = t.drafts;
+  const shown = (name: string) => displayName(t, name);
   const snapshot = useSyncExternalStore(subscribeDrafts, readDrafts, () => LOADING_DRAFTS);
   /** null 代表沒改過，跟著目前設計的名稱 */
   const [saveName, setSaveName] = useState<string | null>(null);
@@ -61,7 +66,7 @@ export function DraftsPanel({ design, onLoad, onUseAsBaseline }: DraftsPanelProp
   function update(change: (store: DraftStore) => Draft[] | string, done: string): boolean {
     const current = readDrafts();
     if (current.state !== "ok") {
-      reportError("目前無法使用草稿匣。");
+      reportError(d.unavailable);
       return false;
     }
     const next = change(current);
@@ -70,16 +75,17 @@ export function DraftsPanel({ design, onLoad, onUseAsBaseline }: DraftsPanelProp
       return false;
     }
     const failure = writeDrafts({ drafts: next, unreadable: current.unreadable });
-    if (failure) reportError(failure);
+    if (failure) reportError(d[failure]);
     else report(done);
     return !failure;
   }
 
   function handleSave(event: FormEvent) {
     event.preventDefault();
+    // 沒改過名稱時存原名，換語言仍會跟著翻譯
     const name = (saveName ?? design.name).trim();
     if (!name) {
-      reportError("請先輸入草稿名稱。");
+      reportError(d.needName);
       return;
     }
     const draft: Draft = {
@@ -90,9 +96,9 @@ export function DraftsPanel({ design, onLoad, onUseAsBaseline }: DraftsPanelProp
     const saved = update(
       (store) =>
         store.drafts.length >= MAX_DRAFTS
-          ? `草稿匣最多 ${MAX_DRAFTS} 份，請先刪掉不用的。`
+          ? d.limit(MAX_DRAFTS)
           : [draft, ...store.drafts],
-      `已儲存草稿：${name}`,
+      d.saved(shown(name)),
     );
     if (saved) setSaveName(null);
   }
@@ -102,15 +108,15 @@ export function DraftsPanel({ design, onLoad, onUseAsBaseline }: DraftsPanelProp
     if (!renaming) return;
     const name = renaming.name.trim();
     if (!name) {
-      reportError("草稿名稱不能空白。");
+      reportError(d.emptyName);
       return;
     }
     const done = update(
       (store) =>
-        store.drafts.map((d) =>
-          d.id === renaming.id ? { ...d, design: { ...d.design, name } } : d,
+        store.drafts.map((item) =>
+          item.id === renaming.id ? { ...item, design: { ...item.design, name } } : item,
         ),
-      `已重新命名為：${name}`,
+      d.renamed(shown(name)),
     );
     if (done) setRenaming(null);
   }
@@ -118,9 +124,9 @@ export function DraftsPanel({ design, onLoad, onUseAsBaseline }: DraftsPanelProp
   function handleDelete(draft: Draft) {
     let index = 0;
     const done = update((store) => {
-      index = store.drafts.findIndex((d) => d.id === draft.id);
-      return store.drafts.filter((d) => d.id !== draft.id);
-    }, `已刪除草稿：${draft.design.name}`);
+      index = store.drafts.findIndex((item) => item.id === draft.id);
+      return store.drafts.filter((item) => item.id !== draft.id);
+    }, d.deleted(shown(draft.design.name)));
     if (done) {
       setDeleted({ draft, index });
       // 按鈕跟著草稿消失了，焦點移到儲存欄位
@@ -132,7 +138,7 @@ export function DraftsPanel({ design, onLoad, onUseAsBaseline }: DraftsPanelProp
     if (!deleted) return;
     const done = update(
       (store) => store.drafts.toSpliced(Math.max(0, deleted.index), 0, deleted.draft),
-      `已復原草稿：${deleted.draft.design.name}`,
+      d.restored(shown(deleted.draft.design.name)),
     );
     if (done) {
       setDeleted(null);
@@ -147,72 +153,72 @@ export function DraftsPanel({ design, onLoad, onUseAsBaseline }: DraftsPanelProp
     input.value = "";
     if (!file) return;
     if (file.size > MAX_DESIGN_FILE_BYTES) {
-      reportError("匯入失敗：檔案超過 64 KB，不是 StreetLab 設計稿。");
+      reportError(d.tooLarge);
       return;
     }
     let text: string;
     try {
       text = await file.text();
     } catch {
-      reportError("匯入失敗：無法讀取這個檔案。");
+      reportError(d.unreadableFile);
       return;
     }
     const result = parseDesignFile(text);
     if (!result.ok) {
-      reportError(`匯入失敗：${result.error}`);
+      reportError(d.importFailed(t.fileError(result.error)));
       return;
     }
     onLoad(result.design);
-    report(`已匯入：${result.design.name}。可用「復原」回到匯入前。`);
+    report(d.imported(shown(result.design.name)));
   }
 
   return (
     <section
-      aria-label="草稿匣與設計檔"
+      aria-label={d.region}
       className="space-y-3 rounded-sm border border-(--border) bg-(--surface) p-4 sm:p-5"
     >
       <div>
-        <h2 className="text-sm font-medium">草稿匣與設計檔 · Drafts</h2>
+        <h2 className="text-sm font-medium">{d.heading}</h2>
         <p className="text-xs text-(--muted)">
-          草稿只存在這台裝置的這個瀏覽器，清除網站資料就會消失；要保存或交給別人，請匯出 JSON 檔。
+          {d.intro}
         </p>
       </div>
 
       <div className="flex flex-wrap items-end gap-2">
         <form onSubmit={handleSave} className="flex min-w-0 flex-1 basis-full flex-wrap items-end gap-2 md:basis-96">
           <label className="flex min-w-0 flex-1 basis-48 flex-col gap-1 text-xs text-(--muted)">
-            草稿名稱
+            {d.name}
             <input
               ref={nameRef}
               type="text"
               maxLength={80}
-              value={saveName ?? design.name}
+              value={saveName ?? shown(design.name)}
               onChange={(e) => setSaveName(e.target.value)}
               className={FIELD}
             />
           </label>
           <button type="submit" disabled={snapshot.state !== "ok"} className={BUTTON}>
-            儲存目前設計
+            {d.save}
           </button>
         </form>
         <button
           type="button"
           onClick={() => {
-            download(designFileName(design.name), serializeDesignFile(design));
-            report("已匯出 JSON 設計檔。");
+            download(designFileName(shown(design.name)), serializeDesignFile(design));
+            report(d.exported);
           }}
           className={BUTTON}
         >
-          匯出 JSON 檔
+          {d.exportJson}
         </button>
         <button type="button" onClick={() => fileRef.current?.click()} className={BUTTON}>
-          匯入 JSON 檔
+          {d.importJson}
         </button>
         <input
           ref={fileRef}
           type="file"
           accept=".json,application/json"
-          aria-label="選擇要匯入的設計檔"
+          aria-label={d.chooseFile}
           onChange={(e) => void handleImport(e)}
           className="hidden"
         />
@@ -232,26 +238,26 @@ export function DraftsPanel({ design, onLoad, onUseAsBaseline }: DraftsPanelProp
 
       {deleted && (
         <button type="button" onClick={handleUndoDelete} className={BUTTON}>
-          復原刪除「{deleted.draft.design.name}」
+          {d.undoDelete(shown(deleted.draft.design.name))}
         </button>
       )}
 
       {snapshot.state === "blocked" && (
         <p className="text-xs text-(--muted)">
-          瀏覽器封鎖了網站資料，草稿匣無法使用；匯出與匯入 JSON 檔不受影響。
+          {d.blocked}
         </p>
       )}
 
       {snapshot.state === "corrupt" && (
         <div className="space-y-2 rounded-sm border border-(--warn) bg-(--warn-lt) p-3 text-xs">
-          <p>瀏覽器裡的草稿資料讀不懂，可能已損毀或來自較新的版本。在清除之前不會覆寫它。</p>
+          <p>{d.corrupt}</p>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => download("streetlab-drafts-backup.json", snapshot.raw)}
               className={BUTTON}
             >
-              下載原始資料
+              {d.downloadRaw}
             </button>
             <button
               type="button"
@@ -262,11 +268,11 @@ export function DraftsPanel({ design, onLoad, onUseAsBaseline }: DraftsPanelProp
                 }
                 clearDrafts();
                 setConfirmClear(false);
-                report("已清除草稿資料。");
+                report(d.cleared);
               }}
               className={BUTTON}
             >
-              {confirmClear ? "確定清除，無法復原" : "清除草稿資料"}
+              {confirmClear ? d.confirmClear : d.clear}
             </button>
           </div>
         </div>
@@ -274,16 +280,16 @@ export function DraftsPanel({ design, onLoad, onUseAsBaseline }: DraftsPanelProp
 
       {snapshot.state === "ok" && snapshot.unreadable.length > 0 && (
         <p className="text-xs text-(--muted)">
-          另有 {snapshot.unreadable.length} 筆讀不懂的草稿，原樣保留但不列出。
+          {d.hidden(snapshot.unreadable.length)}
         </p>
       )}
 
       {snapshot.state === "ok" && drafts.length === 0 && (
-        <p className="text-xs text-(--muted)">還沒有草稿。</p>
+        <p className="text-xs text-(--muted)">{d.empty}</p>
       )}
 
       {drafts.length > 0 && (
-        <ul aria-label="已儲存的草稿" className="space-y-2">
+        <ul aria-label={d.list} className="space-y-2">
           {drafts.map((draft) => (
             <li
               key={draft.id}
@@ -293,7 +299,7 @@ export function DraftsPanel({ design, onLoad, onUseAsBaseline }: DraftsPanelProp
                 <form onSubmit={handleRename} className="flex min-w-0 flex-1 flex-wrap gap-2">
                   <input
                     type="text"
-                    aria-label="新的草稿名稱"
+                    aria-label={d.newName}
                     maxLength={80}
                     autoFocus
                     value={renaming.name}
@@ -304,59 +310,59 @@ export function DraftsPanel({ design, onLoad, onUseAsBaseline }: DraftsPanelProp
                     className={`${FIELD} flex-1 basis-40`}
                   />
                   <button type="submit" className={BUTTON}>
-                    確定
+                    {d.confirm}
                   </button>
                   <button type="button" onClick={() => setRenaming(null)} className={BUTTON}>
-                    取消
+                    {d.cancel}
                   </button>
                 </form>
               ) : (
                 <>
                   <div className="min-w-0 flex-1 basis-48">
-                    <p className="text-xs font-medium wrap-anywhere">{draft.design.name}</p>
+                    <p className="text-xs font-medium wrap-anywhere">{shown(draft.design.name)}</p>
                     <p className="font-mono text-[11px] text-(--muted)">
-                      {draft.design.rowWidthM} m · {draft.design.segments.length} 段 ·{" "}
-                      {new Date(draft.savedAt).toLocaleString("zh-TW", { hour12: false })}
+                      {d.meta(draft.design.rowWidthM, draft.design.segments.length)} ·{" "}
+                      {new Date(draft.savedAt).toLocaleString(t.locale, { hour12: false })}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      aria-label={`載入草稿：${draft.design.name}`}
+                      aria-label={d.loadLabel(shown(draft.design.name))}
                       onClick={() => {
                         onLoad(draft.design);
-                        report(`已載入草稿：${draft.design.name}。可用「復原」回到載入前。`);
+                        report(d.loaded(shown(draft.design.name)));
                       }}
                       className={BUTTON}
                     >
-                      載入
+                      {d.load}
                     </button>
                     <button
                       type="button"
-                      aria-label={`設為對照基準：${draft.design.name}`}
+                      aria-label={d.baselineLabel(shown(draft.design.name))}
                       onClick={() => {
                         onUseAsBaseline(draft.design);
-                        report(`已把「${draft.design.name}」設為對照基準。`);
+                        report(d.baselineSet(shown(draft.design.name)));
                       }}
                       className={BUTTON}
                     >
-                      設為對照基準
+                      {d.baseline}
                     </button>
                     <button
                       type="button"
-                      aria-label={`重新命名草稿：${draft.design.name}`}
-                      onClick={() => setRenaming({ id: draft.id, name: draft.design.name })}
+                      aria-label={d.renameLabel(shown(draft.design.name))}
+                      onClick={() => setRenaming({ id: draft.id, name: shown(draft.design.name) })}
                       className={BUTTON}
                     >
-                      重新命名
+                      {d.rename}
                     </button>
                     <button
                       type="button"
-                      aria-label={`刪除草稿：${draft.design.name}`}
+                      aria-label={d.removeLabel(shown(draft.design.name))}
                       onClick={() => handleDelete(draft)}
                       className={BUTTON}
                     >
-                      刪除
+                      {d.remove}
                     </button>
                   </div>
                 </>

@@ -1,3 +1,4 @@
+import { zh } from "../i18n/zh";
 import { describe, expect, it } from "vitest";
 import {
   designFileName,
@@ -15,7 +16,7 @@ function parse(design: object, version: unknown = 1) {
 
 function errorOf(design: object, version?: unknown) {
   const result = parse(design, version);
-  return result.ok ? "" : result.error;
+  return result.ok ? "" : zh.fileError(result.error);
 }
 
 const one = (segment: object) => ({ name: "a", rowWidthM: 12, segments: [segment] });
@@ -49,7 +50,7 @@ describe("parseDesignFile", () => {
     expect(parseDesignFile("{").ok).toBe(false);
     expect(parseDesignFile("null").ok).toBe(false);
     expect(parseDesignFile(" ".repeat(MAX_DESIGN_FILE_BYTES + 1))).toMatchObject({
-      error: expect.stringContaining("64 KB"),
+      error: { id: "tooLarge" },
     });
     expect(errorOf(base, 2)).toContain("version");
     expect(errorOf({ ...base, name: "  " })).toContain("設計名稱");
