@@ -1,3 +1,4 @@
+import { zh } from "../i18n/zh";
 import { describe, expect, it } from "vitest";
 import {
   addSegment,
@@ -115,7 +116,7 @@ function metricsFor(sidewalkM: number) {
 }
 
 function sidewalkTile(before: number, after: number) {
-  return buildDeltaTiles(metricsFor(before), metricsFor(after)).find((t) => t.id === "sidewalk")!;
+  return buildDeltaTiles(metricsFor(before), metricsFor(after), zh).find((t) => t.id === "sidewalk")!;
 }
 
 describe("sidewalk percentage and delta tiles", () => {

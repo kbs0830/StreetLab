@@ -5,11 +5,11 @@ import { NextResponse, type NextRequest } from "next/server";
  * style-src 需要 unsafe-inline：進度條與 SVG 用到 style 屬性。
  */
 /** 只有嵌入頁能被框住，而且只限本站與主站；路徑要完全相符 */
-const EMBED_PATH = "/embed";
+const EMBED_PATHS: ReadonlySet<string> = new Set(["/embed", "/en/embed", "/ja/embed"]);
 const EMBED_ANCESTORS = "'self' https://kbs0830.com https://www.kbs0830.com";
 
 export function proxy(request: NextRequest) {
-  const embeddable = request.nextUrl.pathname === EMBED_PATH;
+  const embeddable = EMBED_PATHS.has(request.nextUrl.pathname);
   const nonce = btoa(crypto.randomUUID());
   // React 開發模式用 eval 還原錯誤堆疊，正式建置不需要
   const devEval = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";

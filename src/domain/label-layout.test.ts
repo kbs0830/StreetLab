@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { SEGMENT_CATALOG } from "./catalog";
+import { en } from "../i18n/en";
+import { ja } from "../i18n/ja";
+import { zh } from "../i18n/zh";
 import { fitSegmentName, staggerLabels } from "./label-layout";
 
 const row = (count: number, pitch: number, width: number) =>
@@ -20,18 +22,32 @@ describe("staggerLabels", () => {
 });
 
 describe("fitSegmentName", () => {
-  const bike = SEGMENT_CATALOG["bike-lane-protected"];
+  const bike = zh.segments["bike-lane-protected"];
+  const lines = (width: number) => fitSegmentName(bike, width, 10).lines;
 
   it("goes from full name to short name to one character per line", () => {
-    expect(fitSegmentName(bike, 63, 10)).toEqual(["實體自行車道"]);
-    expect(fitSegmentName(bike, 62, 10)).toEqual(["自行車道"]);
-    expect(fitSegmentName(bike, 42, 10)).toEqual(["自", "行", "車", "道"]);
-    expect(fitSegmentName(bike, 9, 10)).toEqual([]);
+    expect(lines(63)).toEqual(["實體自行車道"]);
+    expect(lines(62)).toEqual(["自行車道"]);
+    expect(lines(42)).toEqual(["自", "行", "車", "道"]);
+    expect(lines(9)).toEqual([]);
   });
 
-  it("keeps every short name unique and at most four characters", () => {
-    const names = Object.values(SEGMENT_CATALOG).map((spec) => spec.shortZh);
-    expect(new Set(names).size).toBe(names.length);
-    expect(Math.max(...names.map((name) => name.length))).toBeLessThanOrEqual(4);
+  it("rotates whole Latin words instead of stacking letters", () => {
+    const text = en.segments["bike-lane-protected"];
+    expect(fitSegmentName(text, 14, 10)).toEqual({ lines: [text.short], rotated: true });
+    expect(fitSegmentName(text, 9, 10).lines).toEqual([]);
+  });
+
+  it("keeps short names unique, and CJK ones at most four characters without ー", () => {
+    for (const dict of [zh, en, ja]) {
+      const names = Object.values(dict.segments).map((text) => text.short);
+      expect(new Set(names).size).toBe(names.length);
+    }
+    for (const dict of [zh, ja]) {
+      for (const { short } of Object.values(dict.segments)) {
+        expect(short.length).toBeLessThanOrEqual(4);
+        expect(short).not.toContain("ー");
+      }
+    }
   });
 });

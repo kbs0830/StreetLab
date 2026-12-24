@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/i18n/context";
 import { useId } from "react";
 import { DIRECTION_ARROWS } from "@/domain/direction";
 import type { TurnResult } from "@/domain/junction/analysis";
@@ -56,6 +57,12 @@ function range(from: number, to: number, step = 0.25): number[] {
   return Array.from({ length: count + 1 }, (_, i) => from + ((to - from) * i) / count);
 }
 
+/** 估計寬度超過畫布時壓縮字距，避免較長的語言被切掉 */
+function squeeze(value: string, fontSize: number, room: number) {
+  const em = [...value].reduce((sum, c) => sum + (c.charCodeAt(0) > 0x2e80 ? 1 : 0.55), 0);
+  return em * fontSize > room ? { textLength: room, lengthAdjust: "spacingAndGlyphs" as const } : {};
+}
+
 export function JunctionPlanSvg({
   approach,
   corner,
@@ -69,6 +76,7 @@ export function JunctionPlanSvg({
   svgId,
   className = "",
 }: JunctionPlanSvgProps) {
+  const text = useT().junction.plan;
   const id = useId();
   const W = approach.widthM;
   const { leftExtM: eL, rightExtM: eR, radiusM: R, setbackM: s } = corner;
@@ -179,9 +187,11 @@ export function JunctionPlanSvg({
   const arrival = turn?.arrival?.pose;
 
   const walkers = [
-    { speed: ADULT_WALK_SPEED_MPS, x: W + s + 0.85, name: "成" },
-    { speed: SENIOR_WALK_SPEED_MPS, x: W + s + 2.15, name: "長" },
+    { speed: ADULT_WALK_SPEED_MPS, x: W + s + 0.85, name: text.adultMark },
+    { speed: SENIOR_WALK_SPEED_MPS, x: W + s + 2.15, name: text.seniorMark },
   ];
+
+  const legend = full ? text.legendFull : text.legendCorner;
 
   const halo = {
     paintOrder: "stroke",
@@ -415,26 +425,37 @@ export function JunctionPlanSvg({
         </g>
         <g fontSize="14" fill="var(--svg-ink)" textAnchor="middle">
           <text x={X(full ? (south.from + south.to) / 2 : W - 5)} y={Y(-(far + 2.1))} {...halo}>
-            路緣到路緣 {crossing.totalM.toFixed(1)} m
+            {text.crossingWidth(crossing.totalM.toFixed(1))}
           </text>
           <text x={X(W + 5.5)} y={Y(-2.4)} {...halo}>
             R = {R} m
           </text>
           <text x={X(W + 5.5)} y={Y(-3.8)} {...halo}>
-            退縮 {s} m
+            {text.setback(s)}
           </text>
         </g>
       </g>
 
       {full && (
-        <text x={K / 2} y={K * 1.6} fontSize="15" fontWeight="600" fill="var(--svg-ink)">
+        <text
+          x={K / 2}
+          y={K * 1.6}
+          fontSize="15"
+          fontWeight="600"
+          fill="var(--svg-ink)"
+          {...squeeze(title, 15, width - K)}
+        >
           {title}
         </text>
       )}
-      <text x={K / 2} y={height - K * 0.6} fontSize={full ? 13 : 11} fill="var(--svg-muted)">
-        {full
-          ? "色帶：右轉掃掠範圍；虛線：右後輪；藍點：行人早開後位置。模型示意，非設計圖 · StreetLab · PINGWEI LI"
-          : "色帶：掃掠範圍；虛線：右後輪；藍點：行人"}
+      <text
+        x={K / 2}
+        y={height - K * 0.6}
+        fontSize={full ? 13 : 11}
+        fill="var(--svg-muted)"
+        {...squeeze(legend, full ? 13 : 11, width - K)}
+      >
+        {legend}
       </text>
     </svg>
   );

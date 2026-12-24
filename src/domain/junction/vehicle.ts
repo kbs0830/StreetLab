@@ -1,7 +1,6 @@
 import type { VehicleId } from "./params";
 
 export interface VehicleSpec {
-  zh: string;
   widthM: number;
   frontOverhangM: number;
   wheelbaseM: number;
@@ -18,7 +17,6 @@ export interface VehicleSpec {
  */
 export const DESIGN_VEHICLES: Record<VehicleId, VehicleSpec> = {
   car: {
-    zh: "小客車",
     widthM: 2.1,
     frontOverhangM: 0.9,
     wheelbaseM: 3.3,
@@ -27,7 +25,6 @@ export const DESIGN_VEHICLES: Record<VehicleId, VehicleSpec> = {
     minOuterWheelRadiusM: 7.5,
   },
   bus: {
-    zh: "市區公車（大客車 12.2 m）",
     widthM: 2.5,
     frontOverhangM: 2.1,
     wheelbaseM: 7.6,
@@ -36,7 +33,6 @@ export const DESIGN_VEHICLES: Record<VehicleId, VehicleSpec> = {
     minOuterWheelRadiusM: 13,
   },
   truck: {
-    zh: "大貨車（單體，9 m）",
     widthM: 2.5,
     frontOverhangM: 1.2,
     wheelbaseM: 6,

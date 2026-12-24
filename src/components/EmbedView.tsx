@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { DISCLAIMER } from "@/domain/disclaimer";
 import { evaluateStreet, SENIOR_WALK_SPEED_MPS } from "@/domain/metrics";
 import type { StreetDesign } from "@/domain/types";
+import { useT } from "@/i18n/context";
+import { displayName } from "@/i18n/names";
+import { LanguageSwitch } from "./LanguageSwitch";
 import { StreetCrossSectionSvg } from "./StreetCrossSectionSvg";
 
 interface EmbedViewProps {
@@ -11,7 +13,7 @@ interface EmbedViewProps {
   /** 沒有可比較的基準時為 null，不顯示切換鈕 */
   before: StreetDesign | null;
   editorHref: string;
-  notices: readonly string[];
+  notices: readonly ("unknownPreset" | "invalidQuery" | "invalidBaseline")[];
 }
 
 export function EmbedView({ design, before, editorHref, notices }: EmbedViewProps) {
@@ -19,21 +21,24 @@ export function EmbedView({ design, before, editorHref, notices }: EmbedViewProp
   const shown = side === "before" && before ? before : design;
   const metrics = evaluateStreet(shown);
 
+  const t = useT();
+  const e = t.embed;
+
   const kpis = [
     {
-      label: "運人容量（雙向合計）",
-      value: `${metrics.capacityPph.total.toLocaleString("en-US")} 人／時`,
-      detail: "估算值 · 模型假設（未查證）",
+      label: e.capacity,
+      value: e.capacityValue(metrics.capacityPph.total.toLocaleString(t.locale)),
+      detail: e.capacityDetail,
     },
     {
-      label: "高齡者過街秒數",
-      value: `${metrics.crossingTimeSeniorS} 秒`,
-      detail: `${metrics.maxContinuousCrossingM} m ÷ ${SENIOR_WALK_SPEED_MPS} m/s · 高齡速率為模型假設（未查證）`,
+      label: e.senior,
+      value: e.seconds(metrics.crossingTimeSeniorS),
+      detail: e.seniorDetail(metrics.maxContinuousCrossingM, SENIOR_WALK_SPEED_MPS),
     },
     {
-      label: "行人服務水準 LOS",
+      label: e.los,
       value: metrics.pedestrianLos,
-      detail: `左 ${metrics.sides.left.los}・右 ${metrics.sides.right.los} · 行人需求量為模型假設（未查證）`,
+      detail: e.losDetail(metrics.sides.left.los, metrics.sides.right.los),
     },
   ];
 
@@ -41,13 +46,13 @@ export function EmbedView({ design, before, editorHref, notices }: EmbedViewProp
     <div className="mx-auto max-w-5xl space-y-3 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="min-w-0 text-sm font-medium wrap-anywhere">
-          {shown.name}
+          {displayName(t, shown.name)}
           <span className="ml-2 font-mono text-xs font-normal text-(--muted)">
             {shown.rowWidthM} m
           </span>
         </h1>
         {before && (
-          <div role="group" aria-label="改善前後切換" className="flex gap-1.5">
+          <div role="group" aria-label={e.toggle} className="flex gap-1.5">
             {(["before", "after"] as const).map((value) => (
               <button
                 key={value}
@@ -60,19 +65,21 @@ export function EmbedView({ design, before, editorHref, notices }: EmbedViewProp
                     : "border-(--field-border) bg-(--bg) text-(--text)"
                 }`}
               >
-                {value === "before" ? "改善前 Before" : "改善後 After"}
+                {value === "before" ? t.compare.beforeTab : t.compare.afterTab}
               </button>
             ))}
           </div>
         )}
       </div>
 
-      {notices.map((text) => (
+      <LanguageSwitch embed />
+
+      {notices.map((id) => (
         <p
-          key={text}
+          key={id}
           className="rounded-sm border border-(--warn) bg-(--warn-lt) px-3 py-2 text-xs"
         >
-          {text}
+          {t.notices[id]}
         </p>
       ))}
 
@@ -93,7 +100,7 @@ export function EmbedView({ design, before, editorHref, notices }: EmbedViewProp
 
       <div className="flex flex-wrap items-end justify-between gap-2">
         <p className="max-w-xl text-[11px] leading-relaxed text-(--muted)">
-          StreetLab · PINGWEI LI。{DISCLAIMER}
+          {e.credit(t.disclaimer)}
         </p>
         <a
           href={editorHref}
@@ -101,7 +108,7 @@ export function EmbedView({ design, before, editorHref, notices }: EmbedViewProp
           rel="noopener"
           className="ml-auto inline-flex min-h-10 items-center rounded-sm border border-(--accent) px-3 text-xs font-medium text-(--accent)"
         >
-          在 StreetLab 開啟完整編輯器
+          {e.openEditor}
           <span aria-hidden="true" className="ml-1">
             ↗
           </span>

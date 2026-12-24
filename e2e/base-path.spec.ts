@@ -60,10 +60,12 @@ test("帶 nonce 的 HTML 不可快取，每次的 nonce 都不同", async ({ req
 });
 
 test("只有嵌入頁可以被框住", async ({ request }) => {
-  const embed = (await request.get(`${BASE}/embed`)).headers();
-  expect(embed["x-frame-options"]).toBeUndefined();
-  expect(embed["content-security-policy"]).toContain("https://kbs0830.com");
-  for (const path of [BASE, `${BASE}/embedded`, `${BASE}/embed/x`]) {
+  for (const path of ["/embed", "/en/embed", "/ja/embed"]) {
+    const embed = (await request.get(BASE + path)).headers();
+    expect(embed["x-frame-options"], path).toBeUndefined();
+    expect(embed["content-security-policy"], path).toContain("https://kbs0830.com");
+  }
+  for (const path of [BASE, `${BASE}/en`, `${BASE}/embedded`, `${BASE}/embed/x`]) {
     const headers = (await request.get(path)).headers();
     expect(headers["x-frame-options"], path).toBe("DENY");
     expect(headers["content-security-policy"], path).toContain("frame-ancestors 'none'");
@@ -80,10 +82,29 @@ test("分享預覽圖、sitemap、嵌入頁連結的網址都含子路徑", asyn
     expect(response.status()).toBe(200);
     expect(response.headers()["content-type"]).toBe("image/png");
   }
-  expect(await (await request.get(`${BASE}/sitemap.xml`)).text()).toMatch(
-    new RegExp(`<loc>https://[^/]+${BASE}</loc>`),
-  );
+  const sitemap = await (await request.get(`${BASE}/sitemap.xml`)).text();
+  for (const path of ["", "/en", "/ja"]) {
+    expect(sitemap).toMatch(new RegExp(`<loc>https://[^/]+${BASE}${path}</loc>`));
+  }
   await page.goto(`${BASE}/embed?${DESIGN}`);
   const link = page.getByRole("link", { name: /開啟完整編輯器/ });
   await expect(link).toHaveAttribute("href", new RegExp(`^${BASE}\\?`));
+});
+
+test("切換語言留在子路徑並保留設計；canonical 與 hreflang 也含子路徑", async ({ page }) => {
+  await page.goto(`${BASE}?${DESIGN}`);
+  await waitForApp(page);
+  await page.getByRole("link", { name: "English" }).click();
+  await expect(page).toHaveURL((url) => url.pathname === `${BASE}/en` && url.searchParams.has("s"));
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    new RegExp(`^https://[^/]+${BASE}/en$`),
+  );
+  for (const [lang, path] of [["zh-Hant", ""], ["ja", "/ja"]] as const) {
+    await expect(page.locator(`link[rel="alternate"][hreflang="${lang}"]`)).toHaveAttribute(
+      "href",
+      new RegExp(`^https://[^/]+${BASE}${path}$`),
+    );
+  }
 });

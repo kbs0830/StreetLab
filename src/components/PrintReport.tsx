@@ -2,16 +2,18 @@
 
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
-import { SEGMENT_CATALOG } from "@/domain/catalog";
 import { computeModeEfficiency } from "@/domain/compare";
 import { buildShareQuery } from "@/domain/deep-link";
-import { DISCLAIMER } from "@/domain/disclaimer";
 import { ADULT_WALK_SPEED_MPS, SENIOR_WALK_SPEED_MPS } from "@/domain/metrics";
 import { hasCustomParams, type ModelParams } from "@/domain/model-params";
 import { encodeQr } from "@/domain/qr";
-import { BASE_PATH } from "@/app/site";
+import { sitePath } from "@/app/site";
 import { RULE_LIST } from "@/domain/rules";
-import type { DiagnosticSeverity, StreetDesign, StreetMetrics } from "@/domain/types";
+import type { StreetDesign, StreetMetrics } from "@/domain/types";
+import { useT } from "@/i18n/context";
+import { diagnosticText } from "@/i18n/diagnostic";
+import { displayName } from "@/i18n/names";
+import type { Dict } from "@/i18n/zh";
 import { StreetCrossSectionSvg } from "./StreetCrossSectionSvg";
 
 interface ReportSide {
@@ -25,34 +27,20 @@ interface PrintReportProps {
   modelParams: ModelParams;
 }
 
-const SEVERITY: Record<DiagnosticSeverity, string> = {
-  error: "錯誤",
-  warn: "警告",
-  info: "建議",
-  pass: "通過",
-};
-
-/** 畫面上的「模型假設」在報告裡一律寫成完整標記 */
-function statusLabel(status: string): string {
-  return status === "模型假設" ? "模型假設（未查證）" : status;
-}
-
-const n = (value: number) => value.toLocaleString("en-US");
-
-function segmentList(design: StreetDesign): string {
+function segmentList(t: Dict, design: StreetDesign): string {
   return design.segments
-    .map((seg) => `${SEGMENT_CATALOG[seg.kind].zh} ${seg.widthM} m`)
-    .join("、");
+    .map((seg) => `${t.segments[seg.kind].name} ${seg.widthM} m`)
+    .join(t.report.listJoin);
 }
 
-/** 與 docs/MODEL.md §0 相同的一手／次級來源 */
-const SOURCES = [
-  ["《市區道路及附屬工程設計標準》（110-08-11 修正）", "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0070156"],
-  ["《市區道路及附屬工程設計規範》（111-02-10 全文，對照 113、115 年公報修正）", "https://myway.nlma.gov.tw/upload/sd/1644996298RIv8e-1.pdf"],
-  ["《道路交通標誌標線號誌設置規則》（115-03-11 修正）", "https://law.moj.gov.tw/LawClass/LawAll.aspx?PCode=K0040014"],
-  ["《2022 年臺灣公路容量手冊》第 18、19 章", "https://thcs.iot.gov.tw/DownloadCenter.aspx"],
-  ["《劃設消防車輛救災活動空間指導原則》（102 年修正）", "https://www.mvdis.gov.tw/webMvdisLaw/LawContent.aspx?LawID=I0034002"],
-] as const;
+/** 與 docs/MODEL.md §0 相同的一手／次級來源；標題在字典 report.sources，順序一致 */
+const SOURCE_LINKS = [
+  "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0070156",
+  "https://myway.nlma.gov.tw/upload/sd/1644996298RIv8e-1.pdf",
+  "https://law.moj.gov.tw/LawClass/LawAll.aspx?PCode=K0040014",
+  "https://thcs.iot.gov.tw/DownloadCenter.aspx",
+  "https://www.mvdis.gov.tw/webMvdisLaw/LawContent.aspx?LawID=I0034002",
+];
 
 export function PrintReport(props: PrintReportProps) {
   // 只有要列印時才放進頁面，平常不多出一份文字與圖
@@ -66,13 +54,16 @@ export function PrintReport(props: PrintReportProps) {
 }
 
 function ReportBody({ before, after, modelParams }: PrintReportProps) {
+  const t = useT();
+  const r = t.report;
+  const n = (value: number) => value.toLocaleString(t.locale);
   const sides = [
-    { key: "before", badge: "改善前 Before", ...before },
-    { key: "after", badge: "改善後 After", ...after },
+    { key: "before", badge: r.before, ...before },
+    { key: "after", badge: r.after, ...after },
   ];
-  const url = `${window.location.origin}${BASE_PATH || "/"}?${buildShareQuery(after.design, before)}`;
+  const url = `${window.location.origin}${sitePath(t.home)}?${buildShareQuery(after.design, before)}`;
   const qr = encodeQr(url);
-  const date = new Date().toLocaleDateString("zh-TW", {
+  const date = new Date().toLocaleDateString(t.locale, {
     year: "numeric",
     month: "long",
     day: "numeric",
@@ -85,15 +76,15 @@ function ReportBody({ before, after, modelParams }: PrintReportProps) {
   ];
 
   const crossingRows: [string, (m: StreetMetrics) => string][] = [
-    ["單次最大連續穿越距離", (m) => `${m.maxContinuousCrossingM} m`],
-    [`一般行人過街（${ADULT_WALK_SPEED_MPS.toFixed(1)} m/s）`, (m) => `${m.crossingTimeAdultS} 秒`],
-    [`高齡者過街（${SENIOR_WALK_SPEED_MPS} m/s，模型假設（未查證））`, (m) => `${m.crossingTimeSeniorS} 秒`],
-    ["中央庇護島", (m) => (m.hasRefugeIsland ? "有" : "無")],
+    [r.maxCrossing, (m) => `${m.maxContinuousCrossingM} m`],
+    [r.adult(ADULT_WALK_SPEED_MPS.toFixed(1)), (m) => r.seconds(m.crossingTimeAdultS)],
+    [r.senior(SENIOR_WALK_SPEED_MPS), (m) => r.seconds(m.crossingTimeSeniorS)],
+    [r.refuge, (m) => (m.hasRefugeIsland ? r.yes : r.no)],
     ...(["left", "right"] as const).map((side): [string, (m: StreetMetrics) => string] => [
-      `${side === "left" ? "左" : "右"}側行人空間（寬／有效寬／LOS）`,
+      r.sideRow(side),
       (m) => {
         const s = m.sides[side];
-        return `${s.widthM} m／${s.effectiveWidthM} m／${s.los}`;
+        return r.sideValue(s.widthM, s.effectiveWidthM, s.los);
       },
     ]),
   ];
@@ -101,39 +92,37 @@ function ReportBody({ before, after, modelParams }: PrintReportProps) {
   return (
     <article data-print-report className="print-report hidden print:block">
       <header>
-        <p className="report-kicker">STREETLAB · 台灣人本街道斷面實驗室 · PINGWEI LI</p>
-        <h1>街道斷面評估報告</h1>
-        <p>
-          {after.design.name}（路權 {after.design.rowWidthM} m） · 列印日期 {date}
-        </p>
+        <p className="report-kicker">{r.kicker}</p>
+        <h1>{r.title}</h1>
+        <p>{r.subtitle(displayName(t, after.design.name), after.design.rowWidthM, date)}</p>
       </header>
 
       {sides.map((side) => (
         <section key={side.key} className="report-block">
           <h2>
-            {side.badge}：{side.design.name}（{side.design.rowWidthM} m）
+            {r.sideTitle(side.badge, displayName(t, side.design.name), side.design.rowWidthM)}
           </h2>
           <StreetCrossSectionSvg design={side.design} />
-          <p className="report-note">由左至右：{segmentList(side.design)}</p>
+          <p className="report-note">{r.leftToRight(segmentList(t, side.design))}</p>
         </section>
       ))}
 
       <section className="report-block">
-        <h2>分運具運人容量（人／小時，雙向合計）</h2>
+        <h2>{r.capacityHeading}</h2>
         <table>
           <thead>
             <tr>
-              <th scope="col">運具</th>
-              <th scope="col">改善前 路寬</th>
-              <th scope="col">改善前 運人量</th>
-              <th scope="col">改善後 路寬</th>
-              <th scope="col">改善後 運人量</th>
+              <th scope="col">{r.mode}</th>
+              <th scope="col">{r.beforeWidth}</th>
+              <th scope="col">{r.beforeCapacity}</th>
+              <th scope="col">{r.afterWidth}</th>
+              <th scope="col">{r.afterCapacity}</th>
             </tr>
           </thead>
           <tbody>
             {efficiency[1]!.map((row, i) => (
               <tr key={row.group}>
-                <th scope="row">{row.label}</th>
+                <th scope="row">{t.metrics.modes[row.group]}</th>
                 <td>{efficiency[0]![i]!.widthM} m</td>
                 <td>{n(efficiency[0]![i]!.capacityPph)}</td>
                 <td>{row.widthM} m</td>
@@ -141,14 +130,14 @@ function ReportBody({ before, after, modelParams }: PrintReportProps) {
               </tr>
             ))}
             <tr className="report-total">
-              <th scope="row">合計</th>
+              <th scope="row">{r.total}</th>
               <td>{before.metrics.usedWidthM} m</td>
               <td>{n(before.metrics.capacityPph.total)}</td>
               <td>{after.metrics.usedWidthM} m</td>
               <td>{n(after.metrics.capacityPph.total)}</td>
             </tr>
             <tr>
-              <th scope="row">單向最大（PPHPD）</th>
+              <th scope="row">{r.peak}</th>
               <td />
               <td>{n(before.metrics.peakDirectionPphpd)}</td>
               <td />
@@ -157,18 +146,18 @@ function ReportBody({ before, after, modelParams }: PrintReportProps) {
           </tbody>
         </table>
         <p className="report-note">
-          運人容量是量級比較用的估算值，基準值含模型假設（未查證），個別狀態見「元件基準出處」。
+          {r.capacityNote}
         </p>
       </section>
 
       <section className="report-block">
-        <h2>行人過街時間與服務水準（LOS）</h2>
+        <h2>{r.crossingHeading}</h2>
         <table>
           <thead>
             <tr>
-              <th scope="col">項目</th>
-              <th scope="col">改善前</th>
-              <th scope="col">改善後</th>
+              <th scope="col">{r.item}</th>
+              <th scope="col">{r.beforeShort}</th>
+              <th scope="col">{r.afterShort}</th>
             </tr>
           </thead>
           <tbody>
@@ -182,36 +171,36 @@ function ReportBody({ before, after, modelParams }: PrintReportProps) {
           </tbody>
         </table>
         <p className="report-note">
-          尖峰雙向行人需求 {n(modelParams.peakPedFlowPph)} 人／小時（模型假設（未查證））。
+          {r.demand(n(modelParams.peakPedFlowPph))}
         </p>
         {hasCustomParams(modelParams) && (
-          <p className="report-note">
-            本報告使用自訂模型參數：小客車乘載 {modelParams.carOccupancy} 人、公車每小時{" "}
-            {modelParams.busesPerHour} 班、每班 {modelParams.busLoad} 人、公車停靠損失{" "}
-            {modelParams.busStopLossPct}%、尖峰小時係數 {modelParams.peakHourFactor}、側向淨距{" "}
-            {modelParams.shyDistanceM} m。分享連結與 QR Code 不含這些參數。
-          </p>
+          <p className="report-note">{r.customParams(modelParams)}</p>
         )}
       </section>
 
       {sides.map((side) => (
         <section key={side.key}>
-          <h2>診斷與出處：{side.badge}</h2>
-          {side.metrics.diagnostics.length === 0 && <p>沒有觸發任何診斷規則。</p>}
+          <h2>{r.diagnosticsHeading(side.badge)}</h2>
+          {side.metrics.diagnostics.length === 0 && <p>{r.noDiagnostics}</p>}
           <ul>
             {side.metrics.diagnostics.map((d) => {
-              const rule = RULE_LIST.find((r) => r.id === d.id);
+              const rule = RULE_LIST.find((item) => item.id === d.id);
+              const { title, detail } = diagnosticText(t, d);
               return (
                 <li key={d.id} className="report-block">
                   <p>
                     <strong>
-                      [{SEVERITY[d.severity]}] {d.title}
+                      [{r.severity[d.severity]}] {title}
                     </strong>
                   </p>
-                  <p>{d.detail}</p>
+                  <p>{detail}</p>
                   {rule && (
                     <p className="report-note">
-                      依據（{statusLabel(rule.status)}）：{rule.basis}
+                      {r.basis(
+                        // 畫面上的「模型假設」在報告裡一律寫成完整標記
+                        rule.status === "assumption" ? t.unverified : t.ruleStatus[rule.status],
+                        t.rules[d.id].basis,
+                      )}
                       {rule.url && ` ${rule.url}`}
                     </p>
                   )}
@@ -223,42 +212,39 @@ function ReportBody({ before, after, modelParams }: PrintReportProps) {
       ))}
 
       <section className="report-block">
-        <h2>計算公式</h2>
+        <h2>{r.formulas}</h2>
         <ul>
-          <li>過街秒數 = 單次最大連續穿越距離 ÷ 步行速率。</li>
-          <li>
-            行人流率 vp = 該側需求 ÷ 尖峰小時係數 ÷ 60 ÷ 有效寬度；有效寬度 = 寬度 − 2 ×{" "}
-            {modelParams.shyDistanceM} m（側向淨距，模型假設（未查證））。兩側取較差的等級。
-          </li>
-          <li>LOS 門檻：《2022 年臺灣公路容量手冊》表 19.5 水平步道（商業區）。</li>
-          <li>運人容量 = 各元件基準值加總；單向最大（PPHPD）取兩個方向中較大者。</li>
-        </ul>
-      </section>
-
-      <section className="report-block">
-        <h2>元件基準出處</h2>
-        <ul>
-          {usedKinds.map((kind) => (
-            <li key={kind}>
-              {SEGMENT_CATALOG[kind].zh}：
-              {SEGMENT_CATALOG[kind].sourceNote.replace(/模型假設(?!（未查證）)/g, "模型假設（未查證）")}
-            </li>
+          {r.formulaList(modelParams.shyDistanceM).map((text) => (
+            <li key={text}>{text}</li>
           ))}
         </ul>
       </section>
 
       <section className="report-block">
-        <h2>文獻出處</h2>
+        <h2>{r.basesHeading}</h2>
         <ul>
-          {SOURCES.map(([title, link]) => (
+          {usedKinds.map((kind) => {
+            const { name, note } = t.segments[kind];
+            // 中文備註裡的簡寫補成完整標記
+            return (
+              <li key={kind}>
+                {r.baseLine(name, note.replace(/模型假設(?!（未查證）)/g, t.unverified))}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section className="report-block">
+        <h2>{r.sourcesHeading}</h2>
+        <ul>
+          {SOURCE_LINKS.map((link, i) => (
             <li key={link}>
-              {title} <span className="report-url">{link}</span>
+              {r.sources[i]} <span className="report-url">{link}</span>
             </li>
           ))}
         </ul>
-        <p className="report-note">
-          完整清冊與次級來源見 https://github.com/kbs0830/StreetLab 的 docs/MODEL.md。
-        </p>
+        <p className="report-note">{r.sourcesNote}</p>
       </section>
 
       <footer className="report-block report-footer">
@@ -266,7 +252,7 @@ function ReportBody({ before, after, modelParams }: PrintReportProps) {
           <svg
             viewBox={`0 0 ${qr.size} ${qr.size}`}
             role="img"
-            aria-label="這份設計稿分享連結的 QR Code"
+            aria-label={r.qrLabel}
             shapeRendering="crispEdges"
             className="report-qr"
           >
@@ -277,11 +263,11 @@ function ReportBody({ before, after, modelParams }: PrintReportProps) {
         <div>
           <p>
             <strong>
-              {qr ? "掃描 QR Code 可還原這份設計稿" : "網址太長，放不進 QR Code，請用下列網址還原"}
+              {qr ? r.qrScan : r.qrTooLong}
             </strong>
           </p>
           <p className="report-url">{url}</p>
-          <p>{DISCLAIMER}</p>
+          <p>{t.disclaimer}</p>
         </div>
       </footer>
     </article>

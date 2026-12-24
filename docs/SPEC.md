@@ -29,7 +29,7 @@ StreetLab 是一個面向台灣都市街道的**互動式路權分配與人本�
 ### 暫不包含（留待 v0.2+）
 - 會員登入／雲端存檔（設計存在 URL；`localStorage` 只記深淺色設定與草稿匣，復原紀錄只留在記憶體）
 - 路口轉向微觀動畫（由姐妹專案 `SignalForge` 負責）
-- 多語完整翻譯（v0.1 先以台灣繁體中文＋英文專業術語雙標為主，預留 i18n 結構）
+- 依瀏覽器語言自動轉址（語言只由網址決定，見 §3「語言」）
 
 ## 3. URL 狀態格式（`src/domain/url-codec.ts`）
 
@@ -62,8 +62,25 @@ StreetLab 是一個面向台灣都市街道的**互動式路權分配與人本�
 
 - `?preset=<模板 id>`：沒有 `w`／`s` 時載入該模板，`name` 可覆蓋名稱；有 `w`／`s` 時以 `w`／`s` 為準。編輯後網址改寫成 `w`／`s` 並移除 `preset`。`cmp=<模板 id>` 指定對照基準。不存在的 id 退回預設模板並在畫面告知。
 - `/embed`：同一組參數的唯讀頁（斷面圖、運人容量、高齡者過街秒數、行人 LOS、改善前後切換、開啟完整編輯器的連結），標記 `noindex`。沒有指定對照基準時比預設模板；目前設計就是預設模板時不顯示切換。
-- 框架嵌入：只有路徑完全等於 `/embed` 時，CSP `frame-ancestors` 放行 `'self'`、`https://kbs0830.com`、`https://www.kbs0830.com`，且不送 `X-Frame-Options`；其他路徑一律 `frame-ancestors 'none'` 加 `X-Frame-Options: DENY`（`src/proxy.ts`）。
-- `robots.txt`、`sitemap.xml` 與首頁的 `WebApplication` JSON-LD。
+- 框架嵌入：只有路徑完全等於 `/embed`、`/en/embed`、`/ja/embed` 時，CSP `frame-ancestors` 放行 `'self'`、`https://kbs0830.com`、`https://www.kbs0830.com`，且不送 `X-Frame-Options`；其他路徑一律 `frame-ancestors 'none'` 加 `X-Frame-Options: DENY`（`src/proxy.ts`）。
+- `robots.txt`、`sitemap.xml`（含各語言的 `hreflang`）與首頁的 `WebApplication` JSON-LD。
+
+### 語言
+
+| 路由 | 語言 | `<html lang>` |
+|---|---|---|
+| `/`、`/embed` | 繁體中文（預設） | `zh-Hant` |
+| `/en`、`/en/embed` | English | `en` |
+| `/ja`、`/ja/embed` | 日本語 | `ja` |
+
+- 頁首的語言切換是一般連結，保留目前所有查詢參數。其他前綴是 404。
+- 每個語言有自己的標題、描述、canonical、`hreflang`（`x-default` 指向繁體中文）與 JSON-LD。
+- 字典在 `src/i18n/{zh,en,ja}.ts`，型別由 `zh.ts` 定義，缺鍵是型別錯誤；瀏覽器只載入目前語言。
+- 內建模板與案例名稱只在顯示時翻譯，網址與設計資料不變；使用者自己輸入的名稱不翻譯。法規名稱保留原文並在括號附譯名。
+
+### 檢核規範基準
+
+`std=jp`／`std=nl` 切換「檢核規範基準」卡片（`docs/MODEL.md` §8）；預設台灣時不寫進網址，不認得的值當作台灣。
 
 ### 本機草稿匣、設計檔與列印報告
 

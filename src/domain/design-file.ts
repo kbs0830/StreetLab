@@ -1,12 +1,19 @@
 import { z } from "zod";
 import { SEGMENT_CATALOG } from "./catalog";
-import { streetDesignSchema, type StreetDesign } from "./types";
+import { streetDesignSchema, type SegmentKind, type StreetDesign } from "./types";
 
 /** 24 段的設計稿不到 4 KB，留寬一點 */
 export const MAX_DESIGN_FILE_BYTES = 64 * 1024;
 const FILE_VERSION = 1;
 
-type ImportResult = { ok: true; design: StreetDesign } | { ok: false; error: string };
+export type DesignFileError =
+  | { id: "tooLarge" | "notJson" | "name" | "rowWidth" | "segmentCount" }
+  | { id: "notDesign"; version: number }
+  | { id: "kind" | "width" | "direction" | "segment"; at: number }
+  | { id: "range"; at: number; kind: SegmentKind; widthM: number; minM: number; maxM: number }
+  | { id: "noDirection"; at: number; kind: SegmentKind };
+
+type ImportResult = { ok: true; design: StreetDesign } | { ok: false; error: DesignFileError };
 
 export function serializeDesignFile(design: StreetDesign): string {
   return `${JSON.stringify({ version: FILE_VERSION, design }, null, 2)}\n`;
@@ -29,21 +36,21 @@ const fileSchema = z.object({
   }),
 });
 
-function describeIssue(issue: z.core.$ZodIssue): string {
+function describeIssue(issue: z.core.$ZodIssue): DesignFileError {
   const [field, index, key] = issue.path;
-  if (field === "name") return "設計名稱需為 1 到 80 個字。";
-  if (field === "rowWidthM") return "路權寬度需為 8 到 40 公尺。";
+  if (field === "name") return { id: "name" };
+  if (field === "rowWidthM") return { id: "rowWidth" };
   if (field === "segments" && typeof index === "number") {
-    const at = `第 ${index + 1} 段`;
-    if (key === "kind") return `${at}的元件種類無法辨識。`;
-    if (key === "widthM") return `${at}的寬度不是有效的數字。`;
-    if (key === "direction") return `${at}的行車方向無法辨識。`;
-    return `${at}的內容格式不正確。`;
+    const at = index + 1;
+    if (key === "kind") return { id: "kind", at };
+    if (key === "widthM") return { id: "width", at };
+    if (key === "direction") return { id: "direction", at };
+    return { id: "segment", at };
   }
-  return "街道元件需為 1 到 24 段。";
+  return { id: "segmentCount" };
 }
 
-function fail(error: string): ImportResult {
+function fail(error: DesignFileError): ImportResult {
   return { ok: false, error };
 }
 
@@ -51,20 +58,20 @@ function fail(error: string): ImportResult {
  * 解析 .streetlab.json。除了 schema，也擋下編輯器調不出來的寬度與方向。
  */
 export function parseDesignFile(text: string): ImportResult {
-  if (text.length > MAX_DESIGN_FILE_BYTES) return fail("檔案超過 64 KB，不是 StreetLab 設計稿。");
+  if (text.length > MAX_DESIGN_FILE_BYTES) return fail({ id: "tooLarge" });
 
   let json: unknown;
   try {
     json = JSON.parse(text.replace(/^\uFEFF/, ""));
   } catch {
-    return fail("檔案內容不是 JSON，無法讀取。");
+    return fail({ id: "notJson" });
   }
 
   const file = fileSchema.safeParse(json);
   if (!file.success) {
     const [head, ...rest] = file.error.issues[0]!.path;
     if (head !== "design" || rest.length === 0) {
-      return fail(`不是 StreetLab 設計稿：需要 version 為 ${FILE_VERSION} 與完整的 design 內容。`);
+      return fail({ id: "notDesign", version: FILE_VERSION });
     }
     return fail(describeIssue({ ...file.error.issues[0]!, path: rest }));
   }
@@ -78,13 +85,11 @@ export function parseDesignFile(text: string): ImportResult {
 
   for (const [i, seg] of parsed.data.segments.entries()) {
     const spec = SEGMENT_CATALOG[seg.kind];
-    const at = `第 ${i + 1} 段（${spec.zh}）`;
-    if (seg.widthM < spec.minWidthM || seg.widthM > spec.maxWidthM) {
-      return fail(`${at}寬度 ${seg.widthM} m，超出可調範圍 ${spec.minWidthM} 到 ${spec.maxWidthM} m。`);
-    }
-    if (seg.direction && !spec.hasDirection) {
-      return fail(`${at}沒有行車方向，檔案卻指定了方向。`);
-    }
+    const at = i + 1;
+    const { kind, widthM } = seg;
+    const { minWidthM: minM, maxWidthM: maxM } = spec;
+    if (widthM < minM || widthM > maxM) return fail({ id: "range", at, kind, widthM, minM, maxM });
+    if (seg.direction && !spec.hasDirection) return fail({ id: "noDirection", at, kind });
   }
   return { ok: true, design: parsed.data };
 }

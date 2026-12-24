@@ -20,17 +20,25 @@ export function staggerLabels(boxes: readonly LabelBox[], maxLevels: number): (n
   });
 }
 
+/** 拉丁字母的平均字寬（相對字級），寧可高估 */
+const LATIN_EM = 0.6;
+
 /**
- * 元件名稱在剖面圖上的寫法：全名橫排 → 簡稱橫排 → 簡稱直排（一字一行）。
- * 中文字寬等於字級；連一個字都放不下時回空陣列。
+ * 元件名稱在剖面圖上的寫法：全名橫排 → 簡稱橫排 → 簡稱直排。
+ * 中日文直排是一字一行；拉丁字母拆成單字母難以閱讀，改成整個字轉 90 度。
+ * 連一個字寬都放不下時回空陣列。
  */
 export function fitSegmentName(
-  name: { zh: string; shortZh: string },
+  name: { name: string; short: string },
   widthPx: number,
   fontSize: number,
-): string[] {
+): { lines: string[]; rotated: boolean } {
+  const latin = /^[\x20-\x7e]+$/.test(name.short);
+  const em = latin ? LATIN_EM : 1;
   const room = widthPx - LABEL_GAP;
-  if (name.zh.length * fontSize <= room) return [name.zh];
-  if (name.shortZh.length * fontSize <= room) return [name.shortZh];
-  return widthPx >= fontSize ? [...name.shortZh] : [];
+  for (const text of [name.name, name.short]) {
+    if (text.length * em * fontSize <= room) return { lines: [text], rotated: false };
+  }
+  if (widthPx < fontSize) return { lines: [], rotated: false };
+  return latin ? { lines: [name.short], rotated: true } : { lines: [...name.short], rotated: false };
 }

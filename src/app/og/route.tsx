@@ -1,8 +1,8 @@
 import { ImageResponse } from "next/og";
-import { SEGMENT_CATALOG } from "@/domain/catalog";
 import { evaluateStreet } from "@/domain/metrics";
 import { parseOgDesign } from "@/domain/og-model";
 import type { SegmentKind } from "@/domain/types";
+import { en } from "@/i18n/en";
 import OpenGraphImage, { size } from "../opengraph-image";
 
 const FILL: Record<SegmentKind, string> = {
@@ -92,7 +92,7 @@ export function GET(request: Request): Response {
               >
                 {width >= 90 && (
                   <div style={{ display: "flex", justifyContent: "center", padding: "0 4px" }}>
-                    {SEGMENT_CATALOG[seg.kind].en}
+                    {en.segments[seg.kind].name}
                   </div>
                 )}
                 {width >= 34 && <div style={{ display: "flex" }}>{`${seg.widthM}m`}</div>}
