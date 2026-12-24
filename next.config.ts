@@ -9,7 +9,14 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=31536000" },
 ];
 
+// 掛在別的網域底下時設定，例如 BASE_PATH=/street；不設就是放在根目錄
+const basePath = process.env.BASE_PATH ?? "";
+
 const nextConfig: NextConfig = {
+  basePath,
+  // 在自己的電腦上常駐時用精簡的獨立輸出，不必帶整包 node_modules
+  output: basePath ? "standalone" : undefined,
+  env: { NEXT_PUBLIC_BASE_PATH: basePath },
   typedRoutes: true,
   poweredByHeader: false,
   headers: async () => [

@@ -1,3 +1,4 @@
+import { BASE_PATH } from "../site";
 import type { Metadata } from "next";
 import { EmbedView } from "@/components/EmbedView";
 import { resolveBaseline } from "@/domain/baseline";
@@ -47,7 +48,7 @@ export default async function EmbedPage({
       <EmbedView
         design={current.design}
         before={before}
-        editorHref={`/?${buildShareQuery(current.design, baseline.enabled ? baseline : null)}`}
+        editorHref={`${BASE_PATH || "/"}?${buildShareQuery(current.design, baseline.enabled ? baseline : null)}`}
         notices={notices}
       />
     </main>

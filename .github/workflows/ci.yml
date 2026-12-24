@@ -54,6 +54,10 @@ jobs:
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+      # 掛在 traffic.kbs0830.com/street 的建置
+      - run: pnpm build && pnpm test:e2e
+        env:
+          BASE_PATH: /street
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

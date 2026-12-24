@@ -9,6 +9,7 @@ import { DISCLAIMER } from "@/domain/disclaimer";
 import { ADULT_WALK_SPEED_MPS, SENIOR_WALK_SPEED_MPS } from "@/domain/metrics";
 import { hasCustomParams, type ModelParams } from "@/domain/model-params";
 import { encodeQr } from "@/domain/qr";
+import { BASE_PATH } from "@/app/site";
 import { RULE_LIST } from "@/domain/rules";
 import type { DiagnosticSeverity, StreetDesign, StreetMetrics } from "@/domain/types";
 import { StreetCrossSectionSvg } from "./StreetCrossSectionSvg";
@@ -69,7 +70,7 @@ function ReportBody({ before, after, modelParams }: PrintReportProps) {
     { key: "before", badge: "改善前 Before", ...before },
     { key: "after", badge: "改善後 After", ...after },
   ];
-  const url = `${window.location.origin}/?${buildShareQuery(after.design, before)}`;
+  const url = `${window.location.origin}${BASE_PATH || "/"}?${buildShareQuery(after.design, before)}`;
   const qr = encodeQr(url);
   const date = new Date().toLocaleDateString("zh-TW", {
     year: "numeric",
