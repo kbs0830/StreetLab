@@ -197,3 +197,16 @@ test.describe("多語言", () => {
     });
   }
 });
+
+test("沒有設計參數時，分享預覽圖用正式網址而且打得開", async ({ request }) => {
+  for (const path of ["/", "/en", "/ja", "/embed"]) {
+    const html = await (await request.get(path)).text();
+    for (const tag of ["og:image", "twitter:image"]) {
+      const image = new RegExp(`(?:property|name)="${tag}" content="([^"]+)"`).exec(html)?.[1];
+      const url = new URL(image!);
+      expect(url.origin, `${path} ${tag}`).toBe("https://street.kbs0830.com");
+      const response = await request.get(url.pathname);
+      expect(response.headers()["content-type"], `${path} ${tag}`).toBe("image/png");
+    }
+  }
+});

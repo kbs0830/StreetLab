@@ -20,6 +20,8 @@ export function siteMetadata(t: Dict): Metadata {
     metadataBase: new URL(SITE_URL),
     title: t.meta.title,
     description: t.meta.description,
+    // 圖檔在路由群組外面，Next.js 自動產生的網址不會套用上面的 metadataBase，會變成 localhost
+    openGraph: { images: [{ url: new URL("/opengraph-image", SITE_URL).href, width: 1200, height: 630 }] },
   };
 }
 
