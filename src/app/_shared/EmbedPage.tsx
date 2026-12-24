@@ -1,21 +1,14 @@
-import type { Metadata } from "next";
+import { Suspense } from "react";
 import { EmbedView } from "@/components/EmbedView";
 import { resolveBaseline } from "@/domain/baseline";
 import { buildShareQuery, resolveDesign } from "@/domain/deep-link";
 import { DEFAULT_PRESET } from "@/domain/presets";
 import { encodeStreetParams } from "@/domain/url-codec";
-
-export const metadata: Metadata = {
-  title: "StreetLab 嵌入檢視",
-  robots: { index: false, follow: true },
-};
+import type { Dict } from "@/i18n/zh";
+import type { SearchParams } from "./metadata";
 
 /** 唯讀嵌入頁：參數與首頁相同，在伺服器端解析完才交給畫面 */
-export default async function EmbedPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export async function EmbedPage({ t, searchParams }: { t: Dict; searchParams: SearchParams }) {
   const query = await searchParams;
   const read = (key: string) => [query[key]].flat()[0] ?? null;
 
@@ -37,19 +30,21 @@ export default async function EmbedPage({
   const before = baseline.enabled || !sameAsDefault ? baseline.design : null;
 
   const notices = [
-    current.unknownPreset && "網址指定的模板不存在，已改用預設模板。",
-    current.invalidQuery && "網址中的斷面參數格式無效，已自動退回預設模板。",
-    baseline.invalid && "網址中的對照基準參數格式無效，已自動退回預設模板。",
-  ].filter((text) => typeof text === "string");
+    current.unknownPreset && ("unknownPreset" as const),
+    current.invalidQuery && ("invalidQuery" as const),
+    baseline.invalid && ("invalidBaseline" as const),
+  ].filter((id) => id !== false);
 
   return (
     <main>
-      <EmbedView
-        design={current.design}
-        before={before}
-        editorHref={`/?${buildShareQuery(current.design, baseline.enabled ? baseline : null)}`}
+      <Suspense>
+        <EmbedView
+          design={current.design}
+          before={before}
+          editorHref={`${t.home}?${buildShareQuery(current.design, baseline.enabled ? baseline : null)}`}
         notices={notices}
-      />
+        />
+      </Suspense>
     </main>
   );
 }

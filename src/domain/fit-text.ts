@@ -12,12 +12,16 @@ export function fitText(
   const wrap = (size: number): string[] => {
     const lines: string[] = [];
     let line = "";
-    for (const char of text) {
-      if (line && measure(line + char, size) > maxWidth) {
-        lines.push(line);
-        line = char;
-      } else {
-        line += char;
+    // 拉丁單字整個換行；單字本身比一行寬才逐字拆
+    for (const word of text.match(/[!-~]+ *|[\s\S]/gu) ?? []) {
+      const parts = measure(word, size) > maxWidth ? [...word] : [word];
+      for (const part of parts) {
+        if (line && measure(line + part, size) > maxWidth) {
+          lines.push(line);
+          line = part;
+        } else {
+          line += part;
+        }
       }
     }
     lines.push(line);

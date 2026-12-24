@@ -45,13 +45,13 @@ export function readDrafts(): DraftsSnapshot {
 }
 
 /** 成功回 null，失敗回可以直接顯示的原因 */
-export function writeDrafts(store: DraftStore): string | null {
+export function writeDrafts(store: DraftStore): "storageFull" | "storageBlocked" | null {
   try {
     localStorage.setItem(STORAGE_KEY, serializeDraftStore(store));
   } catch (error) {
     return error instanceof DOMException && error.name === "QuotaExceededError"
-      ? "瀏覽器的儲存空間已滿，這次沒有存進去。請刪掉幾份草稿，或改用匯出 JSON 檔。"
-      : "瀏覽器不允許儲存網站資料，這次沒有存進去。可以改用匯出 JSON 檔。";
+      ? "storageFull"
+      : "storageBlocked";
   }
   window.dispatchEvent(new Event(CHANGE_EVENT));
   return null;

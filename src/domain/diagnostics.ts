@@ -1,7 +1,7 @@
 import { SEGMENT_CATALOG } from "./catalog";
 import { hasShadeSource, MIN_PLANTING_WIDTH_M } from "./climate";
 import type {
-  ComplianceDiagnostic,
+  Diagnostic,
   SegmentKind,
   StreetDesign,
   StreetMetrics,
@@ -39,10 +39,6 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-function label(segment: StreetSegment): string {
-  return SEGMENT_CATALOG[segment.kind].zh;
-}
-
 function isBikeLane({ kind }: StreetSegment): boolean {
   return kind === "bike-lane-protected" || kind === "bike-lane-painted";
 }
@@ -70,39 +66,27 @@ function neighbors(segments: readonly StreetSegment[], index: number): StreetSeg
 export function diagnose(
   design: StreetDesign,
   metrics: Omit<StreetMetrics, "diagnostics">,
-): ComplianceDiagnostic[] {
+): Diagnostic[] {
   const { segments, rowWidthM } = design;
-  const found: ComplianceDiagnostic[] = [];
+  const found: Diagnostic[] = [];
 
   if (metrics.usedWidthM - rowWidthM > ROUND_EPSILON) {
     found.push({
       id: "row-overflow",
       severity: "error",
-      title: "斷面總寬度超出路權",
-      detail: `目前已配置 ${metrics.usedWidthM} m，超出 ${rowWidthM} m 路權 ${round2(metrics.usedWidthM - rowWidthM)} m。`,
+      usedM: metrics.usedWidthM,
+      rowM: rowWidthM,
+      overM: round2(metrics.usedWidthM - rowWidthM),
     });
   }
 
   if (metrics.physicalSidewalkWidthM === 0) {
-    found.push({
-      id: "no-physical-sidewalk",
-      severity: "warn",
-      title: "缺乏實體人行道",
-      detail:
-        "整條斷面沒有實體人行道（僅靠標線或騎樓容易遭違停與障礙物阻斷），建議至少留設雙側或單側實體人行道。",
-    });
+    found.push({ id: "no-physical-sidewalk", severity: "warn" });
   } else {
     // 《市區道路及附屬工程設計標準》第 16 條：一般 1.5 m；路寬 12 m 以下 1.2 m
-    const minSidewalkM = rowWidthM <= 12 ? 1.2 : 1.5;
-    const narrowSidewalk = segments.find((s) => s.kind === "sidewalk" && s.widthM < minSidewalkM);
-    if (narrowSidewalk) {
-      found.push({
-        id: "narrow-sidewalk",
-        severity: "warn",
-        title: `實體人行道淨寬低於 ${minSidewalkM} m`,
-        detail: `偵測到 ${narrowSidewalk.widthM} m 的實體人行道，低於《市區道路及附屬工程設計標準》第 16 條的最小淨寬 ${minSidewalkM} m（設計規範 6.1 以 2.5 m 以上為宜）。`,
-      });
-    }
+    const minM = rowWidthM <= 12 ? 1.2 : 1.5;
+    const narrow = segments.find((s) => s.kind === "sidewalk" && s.widthM < minM);
+    if (narrow) found.push({ id: "narrow-sidewalk", severity: "warn", widthM: narrow.widthM, minM });
   }
 
   if (metrics.maxContinuousCrossingM >= REFUGE_ADVISED_CROSSING_M && !metrics.hasRefugeIsland) {
@@ -110,8 +94,9 @@ export function diagnose(
     found.push({
       id: "missing-refuge-island",
       severity: "warn",
-      title: `穿越距離 ${required ? REFUGE_REQUIRED_CROSSING_M : REFUGE_ADVISED_CROSSING_M} m 以上但沒有庇護島`,
-      detail: `行人單次連續穿越距離達 ${metrics.maxContinuousCrossingM} m（高齡者約需 ${metrics.crossingTimeSeniorS} 秒）。設計規範 15.2.5：行人穿越道 15 m 以上宜設、25 m 以上應設庇護島，寬度以 1.5 m 以上為宜。`,
+      thresholdM: required ? REFUGE_REQUIRED_CROSSING_M : REFUGE_ADVISED_CROSSING_M,
+      crossingM: metrics.maxContinuousCrossingM,
+      seniorS: metrics.crossingTimeSeniorS,
     });
   }
 
@@ -123,8 +108,8 @@ export function diagnose(
     found.push({
       id: "narrow-refuge-island",
       severity: belowCode ? "warn" : "info",
-      title: belowCode ? "庇護島寬度不到 1.5 m" : "庇護島可再加寬到 1.8 m 以上",
-      detail: `目前庇護島寬 ${narrowestRefugeM} m。設計規範 15.2.5 以 1.5 m 以上為宜；輪椅、嬰兒車或牽腳踏車停等，1.8 m 以上較寬裕（1.8 m 為模型假設，不是規範值）。`,
+      widthM: narrowestRefugeM,
+      belowCode,
     });
   }
 
@@ -133,12 +118,7 @@ export function diagnose(
     .filter((gap) => gap !== null);
   const doorZoneGapM = Math.min(...doorZoneGaps);
   if (doorZoneGapM < DOOR_ZONE_M) {
-    found.push({
-      id: "door-zone",
-      severity: "warn",
-      title: "自行車道位於路邊停車的開門區",
-      detail: `自行車道與停車／臨停帶之間${doorZoneGapM === 0 ? "沒有緩衝" : `只有 ${round2(doorZoneGapM)} m 緩衝`}，車門打開可能撞到騎士。建議順序改為「人行道 → 自行車道 → 緩衝帶 → 停車帶 → 車道」，緩衝至少 ${DOOR_ZONE_M} m。`,
-    });
+    found.push({ id: "door-zone", severity: "warn", gapM: round2(doorZoneGapM), minM: DOOR_ZONE_M });
   }
 
   const exposedMarked = segments.some(
@@ -147,12 +127,7 @@ export function diagnose(
       neighbors(segments, i).some((n) => n.kind === "motor-lane" && n.widthM >= FAST_LANE_M),
   );
   if (exposedMarked) {
-    found.push({
-      id: "marked-sidewalk-exposed",
-      severity: "warn",
-      title: "標線型人行道緊鄰寬車道",
-      detail: `標線型人行道旁邊就是 ${FAST_LANE_M} m 以上的車道，中間沒有任何隔離。寬車道的車速通常較快，建議改成實體人行道，或加設緩衝帶、防撞桿。`,
-    });
+    found.push({ id: "marked-sidewalk-exposed", severity: "warn", laneM: FAST_LANE_M });
   }
 
   const crampedSidewalk = segments.find(
@@ -162,12 +137,7 @@ export function diagnose(
       !neighbors(segments, i).some((n) => n.kind === "buffer"),
   );
   if (crampedSidewalk) {
-    found.push({
-      id: "sidewalk-without-buffer",
-      severity: "info",
-      title: "窄人行道旁沒有設施帶",
-      detail: `${crampedSidewalk.widthM} m 的實體人行道旁沒有獨立設施帶，變電箱、路燈或樹穴若設在人行道上，剩餘淨寬可能不足。設計標準第 16 條要求的是扣除設施後的淨寬。`,
-    });
+    found.push({ id: "sidewalk-without-buffer", severity: "info", widthM: crampedSidewalk.widthM });
   }
 
   const narrowLane = segments.find((s) => s.widthM < (LANE_MIN_WIDTHS[s.kind] ?? 0));
@@ -175,59 +145,33 @@ export function diagnose(
     found.push({
       id: "narrow-lane",
       severity: "warn",
-      title: `${label(narrowLane)}寬度不足`,
-      detail: `目前 ${narrowLane.widthM} m，低於這類車道的下限 ${LANE_MIN_WIDTHS[narrowLane.kind]} m。`,
+      kind: narrowLane.kind,
+      widthM: narrowLane.widthM,
+      minM: LANE_MIN_WIDTHS[narrowLane.kind]!,
     });
   }
 
-  const fire = metrics.fireClearWidthM;
-  if (fire < FIRE_ACCESS_M) {
-    found.push({
-      id: "fire-access",
-      severity: "warn",
-      title: `連續行車淨寬不到 ${FIRE_ACCESS_M} m，消防車可能難以通行`,
-      detail: `斷面上最寬的一段連續行車路幅只有 ${fire} m（停車帶、停靠彎、庇護島與實體自行車道都不計入）。`,
-    });
-  } else {
-    found.push({
-      id: "fire-access",
-      severity: "pass",
-      title: `行車淨寬符合消防車通行需求（${fire} m）`,
-      detail:
-        fire >= FIRE_ACCESS_TALL_M
-          ? `最寬的一段連續行車路幅達 ${FIRE_ACCESS_TALL_M} m 以上。這裡只檢查斷面寬度，淨高、轉彎半徑與救災活動空間要另外確認。`
-          : `達到 ${FIRE_ACCESS_M} m，但不到 ${FIRE_ACCESS_TALL_M} m；沿街有六層以上建築物時需要 ${FIRE_ACCESS_TALL_M} m。`,
-    });
-  }
+  const clearM = metrics.fireClearWidthM;
+  found.push({
+    id: "fire-access",
+    severity: clearM < FIRE_ACCESS_M ? "warn" : "pass",
+    clearM,
+    minM: FIRE_ACCESS_M,
+    tallM: FIRE_ACCESS_TALL_M,
+  });
 
   const wideMotorLane = segments.find((s) => s.kind === "motor-lane" && s.widthM >= 3.5);
   if (wideMotorLane) {
-    found.push({
-      id: "wide-motor-lane",
-      severity: "info",
-      title: "市區車道寬度 >= 3.5 m（可評估車道瘦身）",
-      detail: `目前含有 ${wideMotorLane.widthM} m 車道；《市區道路及附屬工程設計標準》第 11 條的最小寬度為主要／次要道路 3.0 m、服務道路 2.8 m，可評估縮減至 3.0–3.25 m，把空間留給行人或庇護島（3.5 m 門檻為模型假設）。`,
-    });
+    found.push({ id: "wide-motor-lane", severity: "info", widthM: wideMotorLane.widthM });
   }
 
   const motorLaneCount = segments.filter((s) => SEGMENT_CATALOG[s.kind].isMotorVehicleLane).length;
   if (rowWidthM >= 20 && motorLaneCount >= 3 && !segments.some((s) => s.kind === "curb-zone")) {
-    found.push({
-      id: "missing-curb-zone",
-      severity: "info",
-      title: "幹道缺少路側臨停／卸貨空間",
-      detail:
-        "台灣商業或住宅幹道若未明確劃設避車彎或臨停卸貨區，最外側車道實務上容易被外送與貨車違停佔用。",
-    });
+    found.push({ id: "missing-curb-zone", severity: "info" });
   }
 
   if (metrics.pedestrianWidthM > 0 && !hasShadeSource(segments)) {
-    found.push({
-      id: "no-shade",
-      severity: "info",
-      title: "人行空間缺乏遮蔭",
-      detail: `整條斷面沒有騎樓，也沒有 ${MIN_PLANTING_WIDTH_M} m 以上可種行道樹的設施帶或庇護島。夏季日照下步行舒適度可能偏低。這是舒適度提醒，不是法規或安全檢核。`,
-    });
+    found.push({ id: "no-shade", severity: "info", minPlantingM: MIN_PLANTING_WIDTH_M });
   }
 
   return found;
